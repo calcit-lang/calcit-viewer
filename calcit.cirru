@@ -2714,7 +2714,7 @@
           :schema $ quote String
         'reload! $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defn reload! ()
-            if (nil? build-errors)
+            if (js-nullish? build-errors)
               do (remove-watch! *store :changes) (clear-cache!)
                 add-watch! *store :changes $ fn (current previous) (render-app!)
                 render-app!
@@ -3216,6 +3216,7 @@
           :schema $ quote $ Fn (Option Input)
             -> $ List TestInfo
             :generics Input
+            :open :decode
           :tests $ [] $ %{} 'TestEntry (:name |reads-ir-and-snapshot-tests)
             :code $ quote $ do
               assert= ([] |doubles)
@@ -3695,7 +3696,7 @@
                 if (struct? data) (&struct:to-map data) data
                 , app.types/Prefs
           :examples $ []
-          :schema $ quote $ Fn String (-> Prefs)
+          :schema $ quote $ Fn String (-> Prefs) (:open :decode)
           :tests $ [] $ %{} 'TestEntry (:name |saved-preferences-roundtrip)
             :code $ quote $ let
                 prefs $ struct-with (:prefs app.updater/store)
