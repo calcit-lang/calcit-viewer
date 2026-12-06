@@ -2515,16 +2515,16 @@
                     let
                         file $ js-cast maybe-file 'app.loader/FileHost
                         filename $ .-name file
-                        reader $ js-cast (new js/FileReader) 'app.loader/FileReaderHost
+                        reader $ js-cast (calcit.js/new js/FileReader) 'app.loader/FileReaderHost
                       d! $ Op :loading filename
-                      js-set reader :onload $ fn (_event)
+                      calcit.js/js-set reader :onload $ fn (_event)
                         hint-fn $ Fn browser/EventHost $ -> Unit
                         let
                             result $ .-result reader
                           if (js-present? result)
                             load-text! (expect-string |FileReader.result result) filename d!
                             d! $ Op :error $ str "|Failed to read " filename
-                      js-set reader :onerror $ fn (_event)
+                      calcit.js/js-set reader :onerror $ fn (_event)
                         hint-fn $ Fn browser/EventHost $ -> Unit
                         d! $ Op :error $ str "|Failed to read " filename
                       .read-as-text! reader file
@@ -2639,7 +2639,7 @@
         'main! $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defn main! ()
             println "|Running mode:" $ if config/dev? |dev |release
-            if config/dev? (load-console-formatter!) &unit
+            if config/dev? (calcit.js/load-console-formatter!) &unit
             restore-prefs!
             render-app!
             add-watch! *store :changes $ fn (current previous) (render-app!)
