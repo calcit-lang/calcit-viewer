@@ -7,7 +7,7 @@ Demo http://repo.calcit-lang.org/calcit-viewer/ .
 
 ### 当前工具链与使用者影响
 
-CLI 与 `@calcit/procs` 使用正式 **0.61.0**。升级后重新安装依赖并编译。已发布模块为 Respo **0.20.7**、UI **0.16.12**、Markdown **0.9.15**、Feather **0.6.19** 和 JS FFI **0.2.34**，传递 Router 为 **0.12.24**。现有 IR 和 Snapshot 打开方式沿用。测试元数据与历史偏好保留受检开放解码入口，热更新保留页面 HUD。
+CLI 与 `@calcit/procs` 使用正式 **0.61.0**。升级后重新安装依赖并编译。已发布模块为 Respo **0.20.7**、UI **0.16.12**、Markdown **0.9.17**、Feather **0.6.19** 和 JS FFI **0.2.34**，传递 Router 为 **0.12.24**。现有 IR 和 Snapshot 打开方式沿用。测试元数据与历史偏好保留受检开放解码入口，热更新保留页面 HUD。
 
 0.48.0 候选已通过 610 个定义的完整 strict、21 项 native 测试和 18 项 JS 回归。隔离 Chromium 使用正式 0.48.0 从公开测试项目生成的 IR，以及同一测试 Snapshot，分别验证导入和刷新恢复；未操作真实存档或系统剪贴板。
 
