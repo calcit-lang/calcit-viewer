@@ -15,20 +15,18 @@
           :code $ quote $ defn child-modes (items)
             let
                 many? $ fn (x size)
-                  hint-fn $ Fn app.types/SourceTree Number $ -> Bool
+                  fn-type $ Fn CirruNode Number $ -> Bool
                   match x
                     (String _) false
                     (List xs)
                       or
                         > (.len xs) size
                         .any? xs $ fn (y)
-                          hint-fn $ Fn app.types/SourceTree $ -> Bool
                           match y
                             (String _) false
                             (List _) true
               .rest $ foldl items ([] :inline)
                 fn (acc child)
-                  hint-fn $ Fn (List Tag) app.types/SourceTree $ -> (List Tag)
                   let
                       prev $ .unwrap-or (.last acc) :inline
                       mode $ match child
@@ -43,7 +41,7 @@
                             true :block
                     .concat acc $ [] mode
           :examples $ []
-          :schema $ quote $ Fn (List app.types/SourceTree)
+          :schema $ quote $ Fn (List CirruNode)
             -> $ List Tag
           :tests $ [] $ %{} 'TestEntry (:name |editor-layout-modes)
             :code $ quote $ do
@@ -62,7 +60,7 @@
               {} $ :class-name style-code
               render-expr ctx (code->tree code) ([]) false :block false
           :examples $ []
-          :schema $ quote $ Fn app.types/CodeCtx CirruQuote (-> respo.schema/Component)
+          :schema $ quote $ Fn app.types/CodeCtx CirruNode (-> respo.schema/Component)
         'leaf-class $ %{} 'CodeEntry
           :doc "|Syntax colour of a leaf by its text, following the Calcit editor: call heads, tags, strings, numbers and literals."
           :code $ quote $ defn leaf-class (leaf head?)
@@ -95,11 +93,9 @@
                     -> (:namespaces ctx)
                       .get $ .unwrap-or (.get parts 0) |
                       .and-then $ fn (ns-info)
-                        hint-fn $ Fn app.types/NsInfo $ -> (Option app.types/DefInfo)
                         .get (:defs ns-info)
                           .unwrap-or (.get parts 1) |
                       .and-then $ fn (info)
-                        hint-fn $ Fn app.types/DefInfo $ -> (Option String)
                         cond
                             or
                               = (:head info) |defmacro
@@ -113,9 +109,7 @@
                 (and (.starts-with? leaf |.) (= last-idx 0) (not threaded?))
                   -> (:types ctx)
                     .get $ path-key $ .concat (.butlast path) ([] 1)
-                    .map $ fn (receiver)
-                      hint-fn $ Fn String $ -> String
-                      str "|method on " receiver
+                    .map $ fn (receiver) (str "|method on " receiver)
                 true None
           :examples $ []
           :schema $ quote $ Fn app.types/CodeCtx String (List Number) (Option String) Bool
@@ -159,7 +153,6 @@
                         if (.some? t) style-typed |
                       :title $ .unwrap-or t |
                     .map-indexed items $ fn (idx child)
-                      hint-fn $ Fn Number app.types/SourceTree $ -> respo.schema/ChildPair
                       keyed-element idx $ render-expr ctx child
                         .concat path $ [] idx
                         if (= idx 0) threaded? $ and threading? $ > idx 1
@@ -169,7 +162,7 @@
                             (String _) false
                             (List _) true
           :examples $ []
-          :schema $ quote $ Fn app.types/CodeCtx app.types/SourceTree (List Number) Bool Tag Bool (-> respo.schema/Element)
+          :schema $ quote $ Fn app.types/CodeCtx CirruNode (List Number) Bool Tag Bool (-> respo.schema/Element)
         'render-leaf $ %{} 'CodeEntry
           :doc "|A leaf with its inferred type; symbols that resolve to a definition are links."
           :code $ quote $ defn render-leaf (ctx leaf path threaded?)
@@ -193,8 +186,15 @@
                           .includes? (.unwrap-or t |) |Dynamic
                         , style-typed-dynamic |
                       if (.some? t) style-typed |
-                  span
-                    if linked?
+                    label-el $ span $ {} (:inner-text leaf)
+                      :class-name $ if long? style-leaf-long |
+                    type-el $ if
+                      and (:inline-types? ctx) (.some? t)
+                      span $ {} (:class-name style-inline-type)
+                        :inner-text $ .unwrap-or t |
+                      span $ {}
+                  if linked?
+                    span
                       {} (:class-name class-name)
                         :data-tip $ str
                           if long? (str leaf &newline) |
@@ -203,26 +203,24 @@
                             str "| · " $ .unwrap-or t |
                             , |
                         :on-click $ fn (e d!)
-                          hint-fn $ Fn respo.schema/RespoEvent
+                          fn-type $ Fn respo.schema/RespoEvent
                             Fn Op $ -> Unit
                             -> Unit
                           d! $ Op :open (:next-idx ctx) (.unwrap target)
-                      if
-                        or (.some? t) long?
+                      , label-el type-el
+                    if
+                      or (.some? t) long?
+                      span
                         {} (:class-name class-name)
                           :data-tip $ str (if long? leaf |)
                             if
                               and long? $ .some? t
                               , &newline |
                             .unwrap-or t |
+                        , label-el type-el
+                      span
                         {} $ :class-name class-name
-                    span $ {} (:inner-text leaf)
-                      :class-name $ if long? style-leaf-long |
-                    if
-                      and (:inline-types? ctx) (.some? t)
-                      span $ {} (:class-name style-inline-type)
-                        :inner-text $ .unwrap-or t |
-                      span $ {}
+                        , label-el type-el
           :examples $ []
           :schema $ quote $ Fn app.types/CodeCtx String (List Number) Bool (-> respo.schema/Element)
         'render-text-block $ %{} 'CodeEntry
@@ -396,7 +394,7 @@
                 .includes? (#{} |-> |->> |%-> |->% |cond-> |some->) text
               (List _) false
           :examples $ []
-          :schema $ quote $ Fn app.types/SourceTree (-> Bool)
+          :schema $ quote $ Fn CirruNode (-> Bool)
           :tests $ [] $ %{} 'TestEntry (:name |threading-heads)
             :code $ quote $ do
               assert= true $ threading-head? |->
@@ -427,7 +425,6 @@
             keyed->
               {} $ :class-name style-crumbs
               .map-indexed stack $ fn (idx id)
-                hint-fn $ Fn Number String $ -> respo.schema/ChildPair
                 keyed-element idx $ span $ {}
                   :class-name $ str-spaced style-crumb $ if (= idx active) style-crumb-active |
                   :title id
@@ -437,7 +434,7 @@
                       .get (split-id id) 1
                       , id
                   :on-click $ fn (e d!)
-                    hint-fn $ Fn respo.schema/RespoEvent
+                    fn-type $ Fn respo.schema/RespoEvent
                       Fn Op $ -> Unit
                       -> Unit
                     d! $ Op :truncate idx
@@ -454,7 +451,6 @@
                   {} $ :class-name style-panels
                   .map-indexed (:stack prefs)
                     fn (idx id)
-                      hint-fn $ Fn Number String $ -> respo.schema/ChildPair
                       keyed-component (str idx |: id)
                         comp-panel program idx id
                           .includes? (:changed store) id
@@ -472,11 +468,9 @@
                 {} $ :class-name $ str-spaced css/global style-app
                 match (:program store)
                   (:some program)
-                    if (:nav-hidden? prefs)
-                      span $ {}
+                    if (:nav-hidden? prefs) (comp-empty)
                       comp-nav program prefs (:changed store) (:ns-toggled store) (:side-toggled store)
-                  (:none)
-                    span $ {}
+                  (:none) (comp-empty)
                 div
                   {} $ :class-name style-main
                   comp-toolbar store
@@ -503,21 +497,23 @@
                         comp-prompt
                           compose-prompt program prefs $ :file-name store
                           , prefs $ :copied-at store
-                        span $ {}
-                    (:none)
-                      span $ {}
+                        comp-empty
+                    (:none) (comp-empty)
                   comp-statusbar store
                 match (:program store)
                   (:some program)
                     match (:palette store)
                       (:some query)
                         comp-palette program query $ :palette-idx store
-                      (:none)
-                        span $ {}
-                  (:none)
-                    span $ {}
+                      (:none) (comp-empty)
+                  (:none) (comp-empty)
           :examples $ []
-          :schema $ quote $ Fn app.types/Store (-> respo.schema/Component) (:features :io :state)
+          :schema $ quote $ Fn app.types/Store (-> respo.schema/Component) (:features :io :js-ffi :state)
+        'comp-empty $ %{} 'CodeEntry (:doc |)
+          :code $ quote $ defcomp comp-empty ()
+            span $ {}
+          :examples $ []
+          :schema $ quote $ Fn (-> respo.schema/Component)
         'comp-empty-stack $ %{} 'CodeEntry (:doc "|Shown when no panel is open.")
           :code $ quote $ defcomp comp-empty-stack ()
             div
@@ -530,7 +526,7 @@
                 <> "|Pick one on the left, or press ⌘K to search."
               span $ {} (:class-name style-secondary) (:inner-text "|Search definitions")
                 :on-click $ fn (e d!)
-                  hint-fn $ Fn respo.schema/RespoEvent
+                  fn-type $ Fn respo.schema/RespoEvent
                     Fn Op $ -> Unit
                     -> Unit
                   d! $ Op :palette-open
@@ -548,25 +544,25 @@
               div
                 {} (:class-name style-palette-mask)
                   :on-click $ fn (e d!)
-                    hint-fn $ Fn respo.schema/RespoEvent
+                    fn-type $ Fn respo.schema/RespoEvent
                       Fn Op $ -> Unit
                       -> Unit
                     d! $ Op :palette-close
                 div
                   {} (:class-name style-palette)
                     :on-click $ fn (e d!)
-                      hint-fn $ Fn respo.schema/RespoEvent
+                      fn-type $ Fn respo.schema/RespoEvent
                         Fn Op $ -> Unit
                         -> Unit
                       , &unit
                   input $ {} (:class-name style-palette-input) (:value query) (:id |palette-input) (:placeholder "|Go to definition…")
                     :on-input $ fn (e d!)
-                      hint-fn $ Fn respo.schema/RespoEvent
+                      fn-type $ Fn respo.schema/RespoEvent
                         Fn Op $ -> Unit
                         -> Unit
                       d! $ Op :palette-query $ event-value e
                     :on-keydown $ fn (e d!)
-                      hint-fn $ Fn respo.schema/RespoEvent
+                      fn-type $ Fn respo.schema/RespoEvent
                         Fn Op $ -> Unit
                         -> Unit
                       let
@@ -588,14 +584,13 @@
                   keyed->
                     {} $ :class-name style-palette-list
                     .map-indexed results $ fn (i id)
-                      hint-fn $ Fn Number String $ -> respo.schema/ChildPair
                       let
                           parts $ split-id id
                         keyed-element id $ div
                           {}
                             :class-name $ str-spaced style-palette-item $ if (= i current) style-palette-current |
                             :on-click $ fn (e d!)
-                              hint-fn $ Fn respo.schema/RespoEvent
+                              fn-type $ Fn respo.schema/RespoEvent
                                 Fn Op $ -> Unit
                                 -> Unit
                               d! $ Op :palette-close
@@ -665,14 +660,14 @@
                     .len $ :changed store
                     , "| updated ×"
                   :on-click $ fn (e d!)
-                    hint-fn $ Fn respo.schema/RespoEvent
+                    fn-type $ Fn respo.schema/RespoEvent
                       Fn Op $ -> Unit
                       -> Unit
                     d! $ Op :clear-changed
               span $ {} (:class-name style-status-hint)
                 :inner-text "|⌘K search · Alt+← back · Esc close panel · [ ] switch panel · ⌘B sidebar"
           :examples $ []
-          :schema $ quote $ Fn app.types/Store (-> respo.schema/Component) (:features :io :state)
+          :schema $ quote $ Fn app.types/Store (-> respo.schema/Component) (:features :io :js-ffi :state)
         'comp-toolbar $ %{} 'CodeEntry
           :doc "|Views, the breadcrumb of open panels, and reading switches."
           :code $ quote $ defcomp comp-toolbar (store)
@@ -682,19 +677,19 @@
                 {} $ :class-name style-toolbar
                 span $ {} (:class-name style-icon-button) (:inner-text "|☰") (:title "|Toggle sidebar (⌘B)")
                   :on-click $ fn (e d!)
-                    hint-fn $ Fn respo.schema/RespoEvent
+                    fn-type $ Fn respo.schema/RespoEvent
                       Fn Op $ -> Unit
                       -> Unit
                     d! $ Op :toggle-nav
                 span $ {} (:class-name style-icon-button) (:inner-text "|←") (:title "|Back (Alt+←)")
                   :on-click $ fn (e d!)
-                    hint-fn $ Fn respo.schema/RespoEvent
+                    fn-type $ Fn respo.schema/RespoEvent
                       Fn Op $ -> Unit
                       -> Unit
                     d! $ Op :back
                 span $ {} (:class-name style-icon-button) (:inner-text "|→") (:title "|Forward (Alt+→)")
                   :on-click $ fn (e d!)
-                    hint-fn $ Fn respo.schema/RespoEvent
+                    fn-type $ Fn respo.schema/RespoEvent
                       Fn Op $ -> Unit
                       -> Unit
                     d! $ Op :forward
@@ -702,21 +697,21 @@
                 comp-breadcrumb (:stack prefs) (:active store)
                 span $ {} (:class-name style-search) (:inner-text "|Search definitions  ⌘K")
                   :on-click $ fn (e d!)
-                    hint-fn $ Fn respo.schema/RespoEvent
+                    fn-type $ Fn respo.schema/RespoEvent
                       Fn Op $ -> Unit
                       -> Unit
                     d! $ Op :palette-open
                 span $ {} (:inner-text |Prompt)
                   :class-name $ str-spaced style-tab $ if (:prompt-open? prefs) style-tab-active |
                   :on-click $ fn (e d!)
-                    hint-fn $ Fn respo.schema/RespoEvent
+                    fn-type $ Fn respo.schema/RespoEvent
                       Fn Op $ -> Unit
                       -> Unit
                     d! $ Op :toggle-prompt
                 span $ {} (:inner-text |Types) (:title "|Inline types (T)")
                   :class-name $ str-spaced style-tab $ if (:inline-types? prefs) style-tab-active |
                   :on-click $ fn (e d!)
-                    hint-fn $ Fn respo.schema/RespoEvent
+                    fn-type $ Fn respo.schema/RespoEvent
                       Fn Op $ -> Unit
                       -> Unit
                     d! $ Op :toggle-inline-types
@@ -729,14 +724,13 @@
               .map
                 [] (app.types/ViewTab :tag :code :label |Code) (app.types/ViewTab :tag :tree :label "|Call tree") (app.types/ViewTab :tag :sunburst :label |Sunburst)
                 fn (tab)
-                  hint-fn $ Fn app.types/ViewTab $ -> respo.schema/ChildPair
                   let
                       tag $ :tag tab
                     keyed-element tag $ span $ {}
                       :class-name $ str-spaced style-tab $ if (= tag view) style-tab-active |
                       :inner-text $ :label tab
                       :on-click $ fn (e d!)
-                        hint-fn $ Fn respo.schema/RespoEvent
+                        fn-type $ Fn respo.schema/RespoEvent
                           Fn Op $ -> Unit
                           -> Unit
                         d! $ Op :view tag
@@ -746,41 +740,38 @@
           :doc "|Watching controls; only shown where the File System Access API exists."
           :code $ quote $ defcomp comp-watch (store)
             if
-              not $ contract/expect-bool |supports-watch $ supports-watch
+              not $ supports-watch?
               span $ {}
               match (:watching store)
                 (:some file-name)
                   span $ {} (:class-name style-watching) (:title "|Click to stop watching")
                     :inner-text $ str "|● Watching " file-name
                     :on-click $ fn (e d!)
-                      hint-fn $ Fn respo.schema/RespoEvent
+                      fn-type $ Fn respo.schema/RespoEvent
                         Fn Op $ -> Unit
                         -> Unit
-                        :features :js-ffi
                       stop-watch! d!
                 (:none)
                   span ({})
                     span $ {} (:class-name style-status-button) (:inner-text "|Watch file…")
                       :on-click $ fn (e d!)
-                        hint-fn $ Fn respo.schema/RespoEvent
+                        fn-type $ Fn respo.schema/RespoEvent
                           Fn Op $ -> Unit
                           -> Unit
-                          :features :js-ffi
                         watch! d!
                     match (:resumable store)
                       (:some file-name)
                         span $ {} (:class-name style-status-button)
                           :inner-text $ str "|Resume watching " file-name
                           :on-click $ fn (e d!)
-                            hint-fn $ Fn respo.schema/RespoEvent
+                            fn-type $ Fn respo.schema/RespoEvent
                               Fn Op $ -> Unit
                               -> Unit
-                              :features :js-ffi
                             resume-watch! d!
                       (:none)
                         span $ {}
           :examples $ []
-          :schema $ quote $ Fn app.types/Store (-> respo.schema/Component) (:features :io :state)
+          :schema $ quote $ Fn app.types/Store (-> respo.schema/Component) (:features :io :js-ffi :state)
         'comp-welcome $ %{} 'CodeEntry
           :doc "|First screen: what the viewer reads, how to produce it, and the two ways to open a file."
           :code $ quote $ defcomp comp-welcome ()
@@ -800,19 +791,17 @@
                     {} $ :class-name style-primary
                     <> "|Open program-ir.cirru…"
                     input $ {} (:type |file) (:accept |.cirru) (:class-name style-file-input) (:on-change on-file-change)
-                  if
-                    contract/expect-bool |supports-watch $ supports-watch
+                  if (supports-watch?)
                     span $ {} (:class-name style-secondary) (:inner-text "|Watch a file…")
                       :on-click $ fn (e d!)
-                        hint-fn $ Fn respo.schema/RespoEvent
+                        fn-type $ Fn respo.schema/RespoEvent
                           Fn Op $ -> Unit
                           -> Unit
-                          :features :js-ffi
                         watch! d!
                     span $ {}
                 comp-md-block "|Generate the file in your project, then open `js-out/program-ir.cirru`:\n\n```bash\ncalcit calcit.cirru ir --sources-only\n```\n\nA `calcit.cirru` Snapshot also opens, with declared schemas but no inferred types." $ {} $ :class-name style-welcome-md
           :examples $ []
-          :schema $ quote $ Fn (-> respo.schema/Component) (:features :io :state)
+          :schema $ quote $ Fn (-> respo.schema/Component) (:features :io :js-ffi :state)
         'style-app $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defstyle style-app
             {} $ |& $ {} (:position :fixed) (:inset 0) (:display :flex) (:background-color "|var(--bg)") (:color "|var(--text)") (:font-family "|var(--font-ui)")
@@ -1060,10 +1049,8 @@
             respo-ui.css :as css
             respo-md.comp.md :refer $ comp-md-block
             app.types :refer $ Op
-            app.loader :refer $ on-file-change watch! resume-watch! stop-watch!
+            app.loader :refer $ on-file-change watch! resume-watch! stop-watch! supports-watch?
             app.program :refer $ search-defs split-id
-            |../src/file-watch.mjs :refer $ supports-watch
-            js-ffi.contract :as contract
             app.comp.nav :refer $ comp-nav
             app.comp.panel :refer $ comp-panel
             app.comp.graph :refer $ comp-call-tree comp-sunburst
@@ -1096,7 +1083,6 @@
                         .get (split-id dep) 0
                         , |
                       .map $ fn (ns-info)
-                        hint-fn $ Fn NsInfo $ -> Bool
                         = :project $ :origin ns-info
                       .unwrap-or false
           :examples $ []
@@ -1109,13 +1095,10 @@
                 state $ foldl (range 6)
                   CallWalk :seen (#{} root) :owner ({}) :frontier $ [] root
                   fn (state _depth)
-                    hint-fn $ Fn CallWalk Number $ -> CallWalk
                     foldl (:frontier state)
                       assoc state :frontier $ []
                       fn (acc parent)
-                        hint-fn $ Fn CallWalk String $ -> CallWalk
                         foldl (call-children program show-libs? parent) acc $ fn (walk child)
-                          hint-fn $ Fn CallWalk String $ -> CallWalk
                           let
                               seen $ :seen walk
                             if (.includes? seen child) walk $ struct-with walk
@@ -1145,7 +1128,7 @@
                       open? "|▾"
                       true "|▸"
                     :on-click $ fn (e d!)
-                      hint-fn $ Fn respo.schema/RespoEvent
+                      fn-type $ Fn respo.schema/RespoEvent
                         Fn Op $ -> Unit
                         -> Unit
                       if
@@ -1155,7 +1138,7 @@
                   span
                     {} (:class-name style-tree-name) (:title "|Click to expand, ↗ to read the code")
                       :on-click $ fn (e d!)
-                        hint-fn $ Fn respo.schema/RespoEvent
+                        fn-type $ Fn respo.schema/RespoEvent
                           Fn Op $ -> Unit
                           -> Unit
                         if
@@ -1174,7 +1157,7 @@
                         , id
                   span $ {} (:class-name style-tree-open) (:inner-text "|↗") (:title "|Read the code")
                     :on-click $ fn (e d!)
-                      hint-fn $ Fn respo.schema/RespoEvent
+                      fn-type $ Fn respo.schema/RespoEvent
                         Fn Op $ -> Unit
                         -> Unit
                       d! $ Op :focus id
@@ -1190,7 +1173,6 @@
                   keyed->
                     {} $ :class-name style-tree-children
                     .map children $ fn (child)
-                      hint-fn $ Fn String $ -> respo.schema/ChildPair
                       keyed-element child $ comp-call-node program show-libs? expanded
                         .concat path $ [] id
                         , child
@@ -1209,13 +1191,13 @@
                   {} $ :class-name style-graph-actions
                   span $ {} (:class-name style-graph-button) (:inner-text "|Expand 3 levels")
                     :on-click $ fn (e d!)
-                      hint-fn $ Fn respo.schema/RespoEvent
+                      fn-type $ Fn respo.schema/RespoEvent
                         Fn Op $ -> Unit
                         -> Unit
                       d! $ Op :set-expanded $ expand-keys program show-libs? ([]) root 3
                   span $ {} (:class-name style-graph-button) (:inner-text |Collapse)
                     :on-click $ fn (e d!)
-                      hint-fn $ Fn respo.schema/RespoEvent
+                      fn-type $ Fn respo.schema/RespoEvent
                         Fn Op $ -> Unit
                         -> Unit
                       d! $ Op :set-expanded $ #{}
@@ -1234,8 +1216,6 @@
                 panel $ .first $ :stack prefs
                 entry-roots $ .flat-map (:entries program)
                   fn (entry)
-                    hint-fn $ Fn EntryInfo $ ->
-                      List $ List String
                     if
                       .empty? $ :init-fn entry
                       []
@@ -1244,7 +1224,6 @@
                   (:some id)
                     if
                       .any? entry-roots $ fn (pair)
-                        hint-fn $ Fn (List String) (-> Bool)
                         = (.get pair 1) (Some id)
                       , entry-roots $ .concat entry-roots $ [] ([] |panel id)
                   (:none) entry-roots
@@ -1254,7 +1233,6 @@
                 keyed->
                   {} $ :class-name style-graph-roots
                   .map choices $ fn (pair)
-                    hint-fn $ Fn (List String) (-> respo.schema/ChildPair)
                     let
                         label $ .unwrap-or (.get pair 0) |
                         id $ .unwrap-or (.get pair 1) |
@@ -1263,7 +1241,7 @@
                           {} (:title id)
                             :class-name $ str-spaced style-graph-root $ if (= id root) style-graph-root-active |
                             :on-click $ fn (e d!)
-                              hint-fn $ Fn respo.schema/RespoEvent
+                              fn-type $ Fn respo.schema/RespoEvent
                                 Fn Op $ -> Unit
                                 -> Unit
                               d! $ Op :tree-root id
@@ -1289,14 +1267,13 @@
                   .map
                     [] (app.types/ViewTab :tag :calls :label |Calls) (app.types/ViewTab :tag :namespaces :label |Namespaces)
                     fn (tab)
-                      hint-fn $ Fn app.types/ViewTab $ -> respo.schema/ChildPair
                       let
                           tag $ :tag tab
                         keyed-element tag $ span $ {}
                           :class-name $ str-spaced style-graph-button $ if (= tag mode) style-graph-button-active |
                           :inner-text $ :label tab
                           :on-click $ fn (e d!)
-                            hint-fn $ Fn respo.schema/RespoEvent
+                            fn-type $ Fn respo.schema/RespoEvent
                               Fn Op $ -> Unit
                               -> Unit
                             d! $ Op :sun-mode tag
@@ -1319,7 +1296,6 @@
                 .union (#{} key)
                   foldl (call-children program show-libs? id) (#{})
                     fn (acc child)
-                      hint-fn $ Fn (Set String) String $ -> (Set String)
                       .union acc $ expand-keys program show-libs?
                         .concat path $ [] id
                         , child $ dec depth
@@ -1364,9 +1340,8 @@
           :code $ quote $ defn namespace-json (program show-libs?)
             let
                 visible $ .filter
-                  map-values $ :namespaces program
+                  sorted-values $ :namespaces program
                   fn (ns-info)
-                    hint-fn $ Fn NsInfo $ -> Bool
                     or show-libs? $ = :project $ :origin ns-info
               str "|{\"n\":"
                 json-string $ :package program
@@ -1375,7 +1350,6 @@
                   , "|,\"s\":1,\"t\":\"\",\"k\":\"package\",\"c\":["
                     .join-string
                       .map visible $ fn (ns-info)
-                        hint-fn $ Fn NsInfo $ -> String
                         str "|{\"n\":"
                           json-string $ :name ns-info
                           , "|,\"i\":"
@@ -1383,9 +1357,8 @@
                             , "|,\"s\":1,\"t\":\"\",\"k\":\"namespace\",\"c\":["
                               .join-string
                                 .map
-                                  map-values $ :defs ns-info
+                                  sorted-values $ :defs ns-info
                                   fn (info)
-                                    hint-fn $ Fn DefInfo $ -> String
                                     json-node program (:id info) ([])
                                 , |,
                               , |]}
@@ -1401,12 +1374,8 @@
                   .filter-kv $ fn (child parent) (= parent id)
                   .keys
                   .to-list
-                  .sort $ fn (a b)
-                    hint-fn $ Fn String String $ -> Number
-                    .compare a b
-              json-node program id $ .map children $ fn (child)
-                hint-fn $ Fn String $ -> String
-                node-json program child owner
+                  .sort $ fn (a b) (.compare a b)
+              json-node program id $ .map children $ fn (child) (node-json program child owner)
           :examples $ []
           :schema $ quote $ Fn app.types/Program String (Map String String) (-> String)
         'structure-root $ %{} 'CodeEntry
@@ -1545,7 +1514,7 @@
             respo.core :refer $ defcomp div span <> keyed-> keyed-element
             respo.css :refer $ defstyle
             app.types :refer $ Op NsInfo DefInfo EntryInfo
-            app.program :refer $ lookup-def split-id map-values
+            app.program :refer $ lookup-def split-id sorted-values
     'app.comp.nav $ %{} 'FileEntry
       :defs $ {}
         'comp-nav $ %{} 'CodeEntry
@@ -1555,9 +1524,8 @@
                 query $ .trim $ :filter prefs
                 open-ids $ .to-set $ :stack prefs
                 visible $ ->
-                  map-values $ :namespaces program
+                  sorted-values $ :namespaces program
                   .filter $ fn (ns-info)
-                    hint-fn $ Fn NsInfo $ -> Bool
                     or (:show-libs? prefs)
                       = :project $ :origin ns-info
               div
@@ -1567,14 +1535,14 @@
                   input $ {} (:class-name style-filter) (:placeholder "|Search definitions")
                     :value $ :filter prefs
                     :on-input $ fn (e d!)
-                      hint-fn $ Fn respo.schema/RespoEvent
+                      fn-type $ Fn respo.schema/RespoEvent
                         Fn Op $ -> Unit
                         -> Unit
                       d! $ Op :filter $ event-value e
                   div
                     {} (:class-name style-check)
                       :on-click $ fn (e d!)
-                        hint-fn $ Fn respo.schema/RespoEvent
+                        fn-type $ Fn respo.schema/RespoEvent
                           Fn Op $ -> Unit
                           -> Unit
                         d! $ Op :toggle-libs
@@ -1605,7 +1573,7 @@
                       .round $ * 100 ratio
                       , "|% of recorded types"
                   :on-click $ fn (e d!)
-                    hint-fn $ Fn respo.schema/RespoEvent
+                    fn-type $ Fn respo.schema/RespoEvent
                       Fn Op $ -> Unit
                       -> Unit
                     d! $ Op :open 0 $ :id info
@@ -1624,7 +1592,7 @@
               div
                 {} (:class-name style-ns-name)
                   :on-click $ fn (e d!)
-                    hint-fn $ Fn respo.schema/RespoEvent
+                    fn-type $ Fn respo.schema/RespoEvent
                       Fn Op $ -> Unit
                       -> Unit
                     d! $ Op :toggle-ns $ :name ns-info
@@ -1642,7 +1610,6 @@
                 keyed->
                   {} $ :class-name style-ns-defs
                   .map defs $ fn (info)
-                    hint-fn $ Fn DefInfo $ -> respo.schema/ChildPair
                     keyed-component (:name info)
                       comp-nav-def info
                         .includes? open-ids $ :id info
@@ -1661,12 +1628,10 @@
                 span $ {}
               keyed-> ({})
                 .map visible $ fn (ns-info)
-                  hint-fn $ Fn NsInfo $ -> respo.schema/ChildPair
                   let
                       defs $ ->
-                        map-values $ :defs ns-info
+                        sorted-values $ :defs ns-info
                         .filter $ fn (info)
-                          hint-fn $ Fn DefInfo $ -> Bool
                           or (.empty? query)
                             .includes? (:id info) query
                     keyed-element (:name ns-info)
@@ -1676,7 +1641,6 @@
                             default-open? $ or
                               not $ .empty? query
                               .any? defs $ fn (info)
-                                hint-fn $ Fn DefInfo $ -> Bool
                                 .includes? open-ids $ :id info
                             open? $ not= default-open? $ .includes? toggled (:name ns-info)
                           comp-nav-ns ns-info defs open? open-ids changed
@@ -1689,7 +1653,6 @@
               {} $ :class-name style-nav-list
               .map (:entries program)
                 fn (entry)
-                  hint-fn $ Fn EntryInfo $ -> respo.schema/ChildPair
                   let
                       roots $ if
                         = (:reload-fn entry) (:init-fn entry)
@@ -1710,7 +1673,6 @@
                             .filter roots $ fn (id)
                               not $ .empty? id
                             fn (id)
-                              hint-fn $ Fn String $ -> respo.schema/ChildPair
                               keyed-element id $ side-node program show-libs? open-ids changed toggled (:name entry) ([]) id
           :examples $ []
           :schema $ quote $ Fn app.types/Program Bool (Set String) (Set String) (Set String) (-> respo.schema/Element)
@@ -1736,11 +1698,9 @@
             and
               not $ .empty? query
               not $ .any? visible $ fn (ns-info)
-                hint-fn $ Fn NsInfo $ -> Bool
                 .any?
-                  map-values $ :defs ns-info
+                  sorted-values $ :defs ns-info
                   fn (info)
-                    hint-fn $ Fn DefInfo $ -> Bool
                     .includes? (:id info) query
           :examples $ []
           :schema $ quote $ Fn (List NsInfo) String (-> Bool)
@@ -1772,7 +1732,7 @@
                       true "|▸"
                     :class-name $ str-spaced style-side-toggle $ if open? style-fold-open |
                     :on-click $ fn (e d!)
-                      hint-fn $ Fn respo.schema/RespoEvent
+                      fn-type $ Fn respo.schema/RespoEvent
                         Fn Op $ -> Unit
                         -> Unit
                       if (.empty? children) &unit $ d! $ Op :toggle-side key
@@ -1781,7 +1741,7 @@
                       .get (split-id id) 1
                       , id
                     :on-click $ fn (e d!)
-                      hint-fn $ Fn respo.schema/RespoEvent
+                      fn-type $ Fn respo.schema/RespoEvent
                         Fn Op $ -> Unit
                         -> Unit
                       d! $ Op :open 0 id
@@ -1794,7 +1754,6 @@
                   keyed->
                     {} $ :class-name style-ns-defs
                     .map children $ fn (child)
-                      hint-fn $ Fn String $ -> respo.schema/ChildPair
                       keyed-element child $ side-node program show-libs? open-ids changed toggled prefix
                         .concat path $ [] id
                         , child
@@ -1940,7 +1899,7 @@
             respo.core :refer $ defcomp div span <> keyed-> keyed-element keyed-component input event-value
             respo.css :refer $ defstyle
             app.types :refer $ Op NsInfo DefInfo EntryInfo
-            app.program :refer $ map-values dynamic-ratio split-id lookup-def
+            app.program :refer $ sorted-values dynamic-ratio split-id lookup-def
             app.comp.graph :refer $ call-children
     'app.comp.panel $ %{} 'FileEntry
       :defs $ {}
@@ -1956,7 +1915,6 @@
                 keyed->
                   {} $ :class-name style-def-list
                   .map ids $ fn (id)
-                    hint-fn $ Fn String $ -> respo.schema/ChildPair
                     let
                         parts $ split-id id
                         known? $ .some? $ lookup-def program id
@@ -1964,7 +1922,7 @@
                         {} (:title id)
                           :class-name $ str-spaced style-ref-card $ if known? | style-ref-missing
                           :on-click $ fn (e d!)
-                            hint-fn $ Fn respo.schema/RespoEvent
+                            fn-type $ Fn respo.schema/RespoEvent
                               Fn Op $ -> Unit
                               -> Unit
                             if known?
@@ -1976,6 +1934,11 @@
                           :inner-text $ .unwrap-or (.get parts 1) id
           :examples $ []
           :schema $ quote $ Fn app.types/Program String (List String) Number (-> respo.schema/Component)
+        'comp-empty $ %{} 'CodeEntry (:doc |)
+          :code $ quote $ defcomp comp-empty ()
+            span $ {}
+          :examples $ []
+          :schema $ quote $ Fn (-> respo.schema/Component)
         'comp-panel $ %{} 'CodeEntry
           :doc "|One definition: signature, doc, source with types, and its references in both directions."
           :code $ quote $ defcomp comp-panel (program idx id changed? inline-types? active? collapsed?)
@@ -1986,7 +1949,7 @@
                   :class-name style-strip
                   :title id
                   :on-click $ fn (e d!)
-                    hint-fn $ Fn respo.schema/RespoEvent
+                    fn-type $ Fn respo.schema/RespoEvent
                       Fn Op $ -> Unit
                       -> Unit
                     d! $ Op :toggle-collapse id
@@ -2026,7 +1989,7 @@
                     comp-signature info
                     if
                       .empty? $ :doc info
-                      span $ {}
+                      comp-empty
                       comp-md-block (:doc info)
                         {} $ :class-name style-doc
                     match (:error info)
@@ -2064,14 +2027,14 @@
                   span $ {}
                 span $ {} (:class-name style-close) (:inner-text "|⇤") (:title "|Fold this panel")
                   :on-click $ fn (e d!)
-                    hint-fn $ Fn respo.schema/RespoEvent
+                    fn-type $ Fn respo.schema/RespoEvent
                       Fn Op $ -> Unit
                       -> Unit
                     d! $ Op :toggle-collapse id
                 span $ {} (:class-name style-close) (:inner-text "|×")
                   :title "|Close this and later panels (Esc closes the last)"
                   :on-click $ fn (e d!)
-                    hint-fn $ Fn respo.schema/RespoEvent
+                    fn-type $ Fn respo.schema/RespoEvent
                       Fn Op $ -> Unit
                       -> Unit
                     d! $ Op :close idx
@@ -2084,7 +2047,7 @@
                 schema $ :schema info
                 inferred $ :type info
                 row $ fn (label text)
-                  hint-fn $ Fn String String $ -> respo.schema/Element
+                  fn-type $ Fn String String $ -> respo.schema/Element
                   div
                     {} $ :class-name style-sig-row
                     span $ {} (:class-name style-sig-label) (:inner-text label)
@@ -2116,7 +2079,6 @@
                 keyed->
                   {} $ :class-name style-tests
                   .map tests $ fn (test)
-                    hint-fn $ Fn TestInfo $ -> respo.schema/ChildPair
                     keyed-element (:name test)
                       div
                         {} $ :class-name style-test
@@ -2137,7 +2099,6 @@
                     format-cirru $ [] $ code->tree (:source info)
                     , &newline
                   , 0 $ fn (acc line)
-                    hint-fn $ Fn Number String $ -> Number
                     if
                       > (.len line) acc
                       .len line
@@ -2335,7 +2296,7 @@
                   :value $ :prompt-draft prefs
                   :placeholder "|Ask about the open definitions…"
                   :on-input $ fn (e d!)
-                    hint-fn $ Fn respo.schema/RespoEvent
+                    fn-type $ Fn respo.schema/RespoEvent
                       Fn Op $ -> Unit
                       -> Unit
                     d! $ Op :prompt-draft $ event-value e
@@ -2343,16 +2304,15 @@
                   {} $ :class-name style-drawer-actions
                   span $ {} (:class-name style-copy) (:inner-text "|Copy prompt")
                     :on-click $ fn (e d!)
-                      hint-fn $ Fn respo.schema/RespoEvent
+                      fn-type $ Fn respo.schema/RespoEvent
                         Fn Op $ -> Unit
                         -> Unit
-                        :features :js-ffi
                       browser/clipboard-write-text! text
                       d! $ Op :copied $ shared/now-ms
                   span $ {} (:class-name style-option)
                     :inner-text $ if (:prompt-source? prefs) "|☑ Include source" "|☐ Include source"
                     :on-click $ fn (e d!)
-                      hint-fn $ Fn respo.schema/RespoEvent
+                      fn-type $ Fn respo.schema/RespoEvent
                         Fn Op $ -> Unit
                         -> Unit
                       d! $ Op :toggle-prompt-source
@@ -2361,7 +2321,7 @@
                     span $ {}
                   span $ {} (:class-name style-option) (:inner-text |Close)
                     :on-click $ fn (e d!)
-                      hint-fn $ Fn respo.schema/RespoEvent
+                      fn-type $ Fn respo.schema/RespoEvent
                         Fn Op $ -> Unit
                         -> Unit
                       d! $ Op :toggle-prompt
@@ -2472,9 +2432,13 @@
         'check-resumable! $ %{} 'CodeEntry
           :doc "|Offers to resume the file watched in an earlier visit."
           :code $ quote $ defn check-resumable! (d!)
-            stored-name $ fn (file-name)
-              hint-fn $ Fn String $ -> Unit
-              d! $ Op :resumable file-name
+            let
+                f $ js-cast stored_name $ Fn
+                  Fn JsValue (-> Unit) (:features :io :js-ffi :state)
+                  -> Unit
+                  :features :js-ffi
+              f $ fn (file-name)
+                d! $ Op :resumable $ expect-string |file-name file-name
             , &unit
           :examples $ []
           :schema $ quote $ Fn
@@ -2484,17 +2448,17 @@
         'load-text! $ %{} 'CodeEntry
           :doc "|Parses file text into a Program and dispatches it; keeps small files for the next visit."
           :code $ quote $ defn load-text! (text file-name d!)
-            d! $ try
-              Op :load
-                parse-program $ parse-cirru-edn text
-                , file-name $ shared/now-ms
-              fn (message) (Op :error message)
-            try
-              if
+            d! $ match (try-parse-program text)
+              (:ok program)
+                Op :load program file-name $ shared/now-ms
+              (:err message) (Op :error message)
+            match
+              try-js $ if
                 < (.len text) 4000000
                 browser/storage-set! cache-key $ str file-name &newline text
                 browser/storage-remove! cache-key
-              fn (message) (println "|Skipped caching the file text:" message)
+              (:ok _) &unit
+              (:err message) (println "|Skipped caching the file text:" message)
             , &unit
           :examples $ []
           :schema $ quote $ Fn String String
@@ -2518,14 +2482,12 @@
                         reader $ js-cast (calcit.js/new js/FileReader) 'app.loader/FileReaderHost
                       d! $ Op :loading filename
                       calcit.js/js-set reader :onload $ fn (_event)
-                        hint-fn $ Fn browser/EventHost $ -> Unit
                         let
                             result $ .-result reader
                           if (js-present? result)
                             load-text! (expect-string |FileReader.result result) filename d!
                             d! $ Op :error $ str "|Failed to read " filename
                       calcit.js/js-set reader :onerror $ fn (_event)
-                        hint-fn $ Fn browser/EventHost $ -> Unit
                         d! $ Op :error $ str "|Failed to read " filename
                       .read-as-text! reader file
             , &unit
@@ -2555,10 +2517,16 @@
         'resume-watch! $ %{} 'CodeEntry
           :doc "|Resumes the stored file handle; the browser asks for read permission."
           :code $ quote $ defn resume-watch! (d!)
-            resume-watch (watch-on-text d!) (watch-on-error d!)
-              fn (file-name)
-                hint-fn $ Fn String $ -> Unit
-                d! $ Op :watching file-name
+            let
+                f $ js-cast resume_watch $ Fn
+                  Fn String String $ -> Unit
+                  Fn String $ -> Unit
+                  Fn JsValue (-> Unit) (:features :js-ffi)
+                  -> Unit
+                  :features :js-ffi
+              f (watch-on-text d!) (watch-on-error d!)
+                fn (file-name)
+                  d! $ Op :watching $ expect-string |file-name file-name
             , &unit
           :examples $ []
           :schema $ quote $ Fn
@@ -2566,20 +2534,36 @@
             -> Unit
             :features :io :js-ffi :state
         'stop-watch! $ %{} 'CodeEntry (:doc |)
-          :code $ quote $ defn stop-watch! (d!) (stop-watch)
-            d! $ Op :stop-watching
+          :code $ quote $ defn stop-watch! (d!)
+            let
+                f $ js-cast stop_watch $ Fn (-> Unit) (:features :js-ffi)
+              f
+              d! $ Op :stop-watching
           :examples $ []
           :schema $ quote $ Fn
             Fn Op $ -> Unit
             -> Unit
             :features :js-ffi
+        'supports-watch? $ %{} 'CodeEntry (:doc |)
+          :code $ quote $ defn supports-watch? ()
+            let
+                f $ js-cast supports_watch $ Fn (-> JsValue) (:features :js-ffi)
+              expect-bool |supports-watch $ f
+          :examples $ []
+          :schema $ quote $ Fn (-> Bool) (:features :js-ffi)
         'watch! $ %{} 'CodeEntry
           :doc "|Picks a file and reloads it whenever it changes on disk."
           :code $ quote $ defn watch! (d!)
-            pick-and-watch (watch-on-text d!) (watch-on-error d!)
-              fn (file-name)
-                hint-fn $ Fn String $ -> Unit
-                d! $ Op :watching file-name
+            let
+                f $ js-cast pick_and_watch $ Fn
+                  Fn String String $ -> Unit
+                  Fn String $ -> Unit
+                  Fn JsValue (-> Unit) (:features :js-ffi)
+                  -> Unit
+                  :features :js-ffi
+              f (watch-on-text d!) (watch-on-error d!)
+                fn (file-name)
+                  d! $ Op :watching $ expect-string |file-name file-name
             , &unit
           :examples $ []
           :schema $ quote $ Fn
@@ -2589,7 +2573,6 @@
         'watch-on-error $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defn watch-on-error (d!)
             fn (message)
-              hint-fn $ Fn String $ -> Unit
               d! $ Op :error $ str "|Watching failed: " message
           :examples $ []
           :schema $ quote $ Fn
@@ -2597,9 +2580,7 @@
             -> $ Fn String $ -> Unit
         'watch-on-text $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defn watch-on-text (d!)
-            fn (text file-name)
-              hint-fn $ Fn String String $ -> Unit
-              load-text! text file-name d!
+            fn (text file-name) (load-text! text file-name d!)
           :examples $ []
           :schema $ quote $ Fn
             Fn Op $ -> Unit
@@ -2609,11 +2590,11 @@
         :code $ quote $ ns app.loader
           :require
             app.types :refer $ Op
-            app.program :refer $ parse-program
+            app.program :refer $ try-parse-program
             js-ffi.browser :as browser
             js-ffi.shared :as shared
-            js-ffi.contract :refer $ expect-string
-            |../src/file-watch.mjs :refer $ pick-and-watch resume-watch stop-watch stored-name
+            js-ffi.contract :refer $ expect-string expect-bool
+            |../src/file-watch.mjs :refer $ pick_and_watch resume_watch stop_watch stored_name supports_watch
     'app.main $ %{} 'FileEntry
       :defs $ {}
         '*store $ %{} 'CodeEntry (:doc |)
@@ -2624,34 +2605,46 @@
           :code $ quote $ defn dispatch! (op)
             let
                 prev-active $ :active @*store
+                focus-fn $ js-cast focus_later $ Fn String (-> Unit) (:features :js-ffi)
+                reveal-fn $ js-cast reveal_panel $ Fn Number (-> Unit) (:features :js-ffi)
               reset! *store $ updater/updater @*store op
+              render-app!
               match op
-                (:palette-open) (focus-later |#palette-input)
-                (:activate idx) (reveal-panel idx)
-                (:open idx id) (reveal-panel idx)
+                (:palette-open) (focus-fn |#palette-input)
+                (:activate idx) (reveal-fn idx)
+                (:open idx id) (reveal-fn idx)
                 _ $ if
                   not= (:active @*store) prev-active
-                  reveal-panel $ :active @*store
+                  reveal-fn $ :active @*store
                   , &unit
               , &unit
           :examples $ []
-          :schema $ quote $ Fn Op (-> Unit) (:features :js-ffi :state)
+          :schema $ quote $ Fn Op (-> Unit) (:features :io :js-ffi :state)
         'main! $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defn main! ()
-            println "|Running mode:" $ if config/dev? |dev |release
-            if config/dev? (calcit.js/load-console-formatter!) &unit
-            restore-prefs!
-            render-app!
-            add-watch! *store :changes $ fn (current previous) (render-app!)
-            restore-cached! dispatch!
-            check-resumable! dispatch!
-            listen-keys on-key!
-            install-tooltips
-            install-sunburst $ fn (id)
-              dispatch! $ Op :focus $ decode-map-as id 'String
-            browser/set-before-unload! $ fn (event) (persist-prefs!)
-            browser/document-add-event-listener! |visibilitychange $ fn (event) (persist-prefs!)
-            println "|App started."
+            let
+                listen-fn $ js-cast listen_keys $ Fn
+                  Fn String (-> Unit) (:features :io :js-ffi :state)
+                  -> Unit
+                  :features :js-ffi
+                tooltips-fn $ js-cast install_tooltips $ Fn (-> Unit) (:features :js-ffi)
+                sunburst-fn $ js-cast install_sunburst $ Fn
+                  Fn JsValue (-> Unit) (:features :io :js-ffi :state)
+                  -> Unit
+                  :features :js-ffi
+              println "|Running mode:" $ if config/dev? |dev |release
+              if config/dev? (calcit.js/load-console-formatter!) &unit
+              restore-prefs!
+              render-app!
+              restore-cached! dispatch!
+              check-resumable! dispatch!
+              listen-fn on-key!
+              tooltips-fn
+              sunburst-fn $ fn (id)
+                dispatch! $ Op :focus $ expect-string |sunburst-id id
+              browser/set-before-unload! $ fn (event) (persist-prefs!)
+              browser/document-add-event-listener! |visibilitychange $ fn (event) (persist-prefs!)
+              println "|App started."
           :examples $ []
           :schema $ quote $ Fn (-> Unit) (:features :io :js-ffi :state)
         'mount-target $ %{} 'CodeEntry (:doc |)
@@ -2702,7 +2695,7 @@
                   dispatch! $ Op :toggle-inline-types
                 true &unit
           :examples $ []
-          :schema $ quote $ Fn String (-> Unit) (:features :js-ffi :state)
+          :schema $ quote $ Fn String (-> Unit) (:features :io :js-ffi :state)
         'persist-prefs! $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defn persist-prefs! ()
             browser/storage-set! prefs-key $ format-cirru-edn $ :prefs @*store
@@ -2714,13 +2707,13 @@
           :schema $ quote String
         'reload! $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defn reload! ()
-            if (js-nullish? build-errors)
-              do (remove-watch! *store :changes) (clear-cache!)
-                add-watch! *store :changes $ fn (current previous) (render-app!)
-                render-app!
-                hud! |ok~ |Ok
-              hud! |error build-errors
-            , &unit
+            let
+                hud-ok! $ js-cast hud! $ Fn String String (-> Unit) (:features :js-ffi)
+                hud-err! $ js-cast hud! $ Fn String JsObject (-> Unit) (:features :js-ffi)
+              if (js-nullish? build-errors)
+                do (clear-cache!) (render-app!) (hud-ok! |ok~ |Ok)
+                hud-err! |error build-errors
+              , &unit
           :examples $ []
           :schema $ quote $ Fn (-> Unit) (:features :io :js-ffi :state)
         'render-app! $ %{} 'CodeEntry (:doc |)
@@ -2734,9 +2727,10 @@
           :code $ quote $ defn restore-prefs! ()
             match (browser/storage-get prefs-key)
               (:some raw)
-                try
-                  dispatch! $ Op :restore $ app.types/parse-prefs raw
-                  fn (message) (println "|Ignored stored preferences:" message)
+                match (try-parse-cirru-edn-as raw app.types/Prefs)
+                  (:ok prefs)
+                    dispatch! $ Op :restore prefs
+                  (:err message) (println "|Ignored stored preferences:" message)
               (:none) &unit
           :examples $ []
           :schema $ quote $ Fn (-> Unit) (:features :io :js-ffi :state)
@@ -2749,29 +2743,33 @@
             app.updater :as updater
             app.types :refer $ Op
             app.loader :refer $ restore-cached! check-resumable!
-            |../src/dom-helpers.mjs :refer $ reveal-panel listen-keys focus-later install-tooltips
-            |../src/sunburst.mjs :refer $ install-sunburst
+            |../src/dom-helpers.mjs :refer $ reveal_panel listen_keys focus_later install_tooltips
+            |../src/sunburst.mjs :refer $ install_sunburst
             app.config :as config
             js-ffi.browser :as browser
+            js-ffi.contract :refer $ expect-string
             |./calcit.build-errors :default build-errors
             |bottom-tip :default hud!
             respo.memo :refer $ with-memo-frame
     'app.program $ %{} 'FileEntry
       :defs $ {}
-        'ProgramName $ %{} 'CodeEntry (:doc |)
-          :code $ quote $ defunion ProgramName String Tag Symbol
+        'RawEdn $ %{} 'CodeEntry (:doc |)
+          :code $ quote $ defenum RawEdn (:nil) (:bool Bool) (:num Number) (:str String) (:tag String) (:sym String)
+            :list $ List RawEdn
+            :set $ List RawEdn
+            :map $ Map String RawEdn
+            :quote CirruNode
           :examples $ []
-          :schema $ quote UnionDef
+          :schema $ quote EnumDef
         'SearchHit $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defstruct SearchHit (:score Number) (:id String)
           :examples $ []
           :schema $ quote StructDef
         'all-defs $ %{} 'CodeEntry (:doc "|Every definition of every namespace.")
           :code $ quote $ defn all-defs (namespaces)
-            .flat-map (map-values namespaces)
+            .flat-map (sorted-values namespaces)
               fn (ns-info)
-                hint-fn $ Fn NsInfo $ -> (List DefInfo)
-                map-values $ :defs ns-info
+                sorted-values $ :defs ns-info
           :examples $ []
           :schema $ quote $ Fn (Map String NsInfo)
             -> $ List DefInfo
@@ -2783,43 +2781,151 @@
         'cirru-leaves $ %{} 'CodeEntry
           :doc "|All leaf texts in a Cirru tree, in reading order."
           :code $ quote $ defn cirru-leaves (tree)
-            hint-fn $ Fn app.types/SourceTree $ -> (List String)
             match tree
               (String text) ([] text)
               (List items) (.flat-map items cirru-leaves)
           :examples $ []
-          :schema $ quote $ Fn app.types/SourceTree
+          :schema $ quote $ Fn CirruNode
             -> $ List String
         'code->tree $ %{} 'CodeEntry
           :doc "|Checked String/List tree for quoted Cirru source; public conversion preserves leaf roots, empty lists and original token text."
-          :code $ quote $ defn code->tree (code)
-            decode-map-as
-              if (.leaf? code)
-                .unwrap-or (.leaf-text code) |
-                .unwrap $ .to-list code
-              , app.types/SourceTree
+          :code $ quote $ defn code->tree (code) code
           :examples $ []
-          :schema $ quote $ Fn CirruQuote (-> app.types/SourceTree)
+          :schema $ quote $ Fn CirruNode (-> CirruNode)
         'collect-users $ %{} 'CodeEntry
           :doc "|Reverse dependency index: definition id to the ids that reference it."
           :code $ quote $ defn collect-users (namespaces)
             foldl (all-defs namespaces) ({})
               fn (acc info)
-                hint-fn $ Fn
-                  Map String $ List String
-                  , DefInfo $ ->
-                    Map String $ List String
                 foldl (:deps info) acc $ fn (acc2 dep)
-                  hint-fn $ Fn
-                    Map String $ List String
-                    , String $ ->
-                      Map String $ List String
                   .assoc acc2 dep $ .concat
                     .unwrap-or (.get acc2 dep) ([])
                     [] $ :id info
           :examples $ []
           :schema $ quote $ Fn (Map String NsInfo)
             -> $ Map String $ List String
+        'decode-edn-list $ %{} 'CodeEntry (:doc |)
+          :code $ quote $ defn decode-edn-list (items)
+            let
+                init $ Result :ok $ []
+              foldl items init $ fn (acc item)
+                match acc
+                  (:err msg) (Result :err msg)
+                  (:ok out)
+                    if (edn-comment? item) (Result :ok out)
+                      match (decode-edn-node item)
+                        (:err msg) (Result :err msg)
+                        (:ok v)
+                          Result :ok $ .append out v
+          :examples $ []
+          :schema $ quote $ Fn (List CirruNode)
+            -> $ Result (List RawEdn) String
+        'decode-edn-node $ %{} 'CodeEntry (:doc |)
+          :code $ quote $ defn decode-edn-node (node)
+            match node
+              (String leaf)
+                cond
+                    = leaf |nil
+                    Result :ok $ RawEdn :nil
+                  (= leaf |true)
+                    Result :ok $ RawEdn :bool true
+                  (= leaf |false)
+                    Result :ok $ RawEdn :bool false
+                  (.starts-with? leaf ||)
+                    Result :ok $ RawEdn :str $ .slice leaf 1
+                  (.starts-with? leaf |:)
+                    Result :ok $ RawEdn :tag $ .slice leaf 1
+                  (.starts-with? leaf |')
+                    Result :ok $ RawEdn :sym $ .slice leaf 1
+                  true $ match (parse-float leaf)
+                    (:ok n)
+                      Result :ok $ RawEdn :num n
+                    (:err _)
+                      Result :err $ str "|Unknown Cirru EDN token: " leaf
+              (List xs)
+                match (.first xs)
+                  (:none) (Result :err "|Unexpected empty Cirru EDN expression")
+                  (:some head)
+                    match head
+                      (List _) (Result :err "|Expected Cirru EDN operator leaf")
+                      (String op)
+                        cond
+                            = op |do
+                            if
+                              = (.len xs) 2
+                              decode-edn-node $ .unwrap $ .get xs 1
+                              Result :err "|do expects 1 argument"
+                          (= op |quote)
+                            if
+                              = (.len xs) 2
+                              Result :ok $ RawEdn :quote $ .unwrap (.get xs 1)
+                              Result :err "|quote expects 1 argument"
+                          (= op |[])
+                            match
+                              decode-edn-list $ .slice xs 1
+                              (:ok out)
+                                Result :ok $ RawEdn :list out
+                              (:err msg) (Result :err msg)
+                          (= op |#{})
+                            match
+                              decode-edn-list $ .slice xs 1
+                              (:ok out)
+                                Result :ok $ RawEdn :set out
+                              (:err msg) (Result :err msg)
+                          (= op |{})
+                            match
+                              decode-edn-pairs $ .slice xs 1
+                              (:ok out)
+                                Result :ok $ RawEdn :map out
+                              (:err msg) (Result :err msg)
+                          (= op |%{})
+                            if
+                              >= (.len xs) 2
+                              match
+                                decode-edn-pairs $ .slice xs 2
+                                (:ok out)
+                                  Result :ok $ RawEdn :map out
+                                (:err msg) (Result :err msg)
+                              Result :err "|%{} expects record name"
+                          (= op |::)
+                            match
+                              decode-edn-list $ .slice xs 1
+                              (:ok out)
+                                Result :ok $ RawEdn :list out
+                              (:err msg) (Result :err msg)
+                          (= op |buf)
+                            Result :ok $ RawEdn :list $ []
+                          true $ Result :err $ str "|Unknown Cirru EDN operator: " op
+          :examples $ []
+          :schema $ quote $ Fn CirruNode
+            -> $ Result RawEdn String
+        'decode-edn-pairs $ %{} 'CodeEntry (:doc |)
+          :code $ quote $ defn decode-edn-pairs (items)
+            let
+                init $ Result :ok $ {}
+              foldl items init $ fn (acc item)
+                match acc
+                  (:err msg) (Result :err msg)
+                  (:ok out)
+                    if (edn-comment? item) (Result :ok out)
+                      match item
+                        (String _) (Result :err "|Expected map entry pair")
+                        (List pair)
+                          if
+                            = (.len pair) 2
+                            match
+                              decode-edn-node $ .unwrap $ .get pair 0
+                              (:err msg) (Result :err msg)
+                              (:ok k)
+                                match
+                                  decode-edn-node $ .unwrap $ .get pair 1
+                                  (:err msg) (Result :err msg)
+                                  (:ok v)
+                                    Result :ok $ .assoc out (edn-key-text k) v
+                            Result :err "|Expected 2-element map entry pair"
+          :examples $ []
+          :schema $ quote $ Fn (List CirruNode)
+            -> $ Result (Map String RawEdn) String
         'def-id $ %{} 'CodeEntry
           :doc "|Joins a namespace and a definition name into `ns/def`."
           :code $ quote $ defn def-id (ns def-name) (str ns |/ def-name)
@@ -2838,9 +2944,83 @@
           :schema $ quote $ Fn DefInfo (-> Number)
           :tests $ [] $ %{} 'TestEntry (:name |ratio-of-dynamic-types)
             :code $ quote $ let
-                program $ parse-program $ parse-cirru-edn sample-ir
+                program $ parse-program sample-ir
                 info $ .unwrap $ lookup-def program |app.main/double
               assert= 0.5 $ dynamic-ratio info
+        'edn-comment? $ %{} 'CodeEntry (:doc |)
+          :code $ quote $ defn edn-comment? (node)
+            match node
+              (String _) false
+              (List xs)
+                match (.first xs)
+                  (:some head)
+                    match head
+                      (String s) (= s |;)
+                      (List _) false
+                  (:none) false
+          :examples $ []
+          :schema $ quote $ Fn CirruNode (-> Bool)
+        'edn-key-text $ %{} 'CodeEntry (:doc |)
+          :code $ quote $ defn edn-key-text (k)
+            match k
+              (:str s) s
+              (:tag s) s
+              (:sym s) s
+              (:num n) (str n)
+              (:bool b) (if b |true |false)
+              (:nil) |nil
+              _ $ raise "|Unsupported Cirru EDN map key"
+          :examples $ []
+          :schema $ quote $ Fn RawEdn (-> String)
+        'edn-list $ %{} 'CodeEntry (:doc |)
+          :code $ quote $ defn edn-list (raw)
+            match raw
+              (:list xs) xs
+              (:set xs) xs
+              _ $ []
+          :examples $ []
+          :schema $ quote $ Fn RawEdn
+            -> $ List RawEdn
+        'edn-map $ %{} 'CodeEntry (:doc |)
+          :code $ quote $ defn edn-map (raw)
+            match raw
+              (:map m) m
+              _ $ {}
+          :examples $ []
+          :schema $ quote $ Fn RawEdn
+            -> $ Map String RawEdn
+        'edn-name-text $ %{} 'CodeEntry (:doc |)
+          :code $ quote $ defn edn-name-text (raw)
+            match raw
+              (:some v)
+                match v
+                  (:str s) s
+                  (:tag s) s
+                  (:sym s) s
+                  _ |
+              (:none) |
+          :examples $ []
+          :schema $ quote $ Fn (Option RawEdn) (-> String)
+        'edn-origin $ %{} 'CodeEntry (:doc |)
+          :code $ quote $ defn edn-origin (raw)
+            match raw
+              (:tag s)
+                cond
+                    = s |project
+                    , :project
+                  (= s |dep) :dep
+                  (= s |core) :core
+                  true :project
+              _ :project
+          :examples $ []
+          :schema $ quote $ Fn RawEdn (-> Tag)
+        'edn-quote $ %{} 'CodeEntry (:doc |)
+          :code $ quote $ defn edn-quote (raw)
+            match raw
+              (:quote node) node
+              _ $ raise "|Expected quoted Cirru node"
+          :examples $ []
+          :schema $ quote $ Fn RawEdn (-> CirruNode)
         'first-leaf $ %{} 'CodeEntry
           :doc "|The leading leaf text of a list tree, empty otherwise."
           :code $ quote $ defn first-leaf (tree)
@@ -2854,7 +3034,7 @@
                       (List _) |
                   (:none) |
           :examples $ []
-          :schema $ quote $ Fn app.types/SourceTree (-> String)
+          :schema $ quote $ Fn CirruNode (-> String)
         'fuzzy-score $ %{} 'CodeEntry
           :doc "|-1 when `query` is not a subsequence of `id`; higher is a better match."
           :code $ quote $ defn fuzzy-score (query id name)
@@ -2880,7 +3060,6 @@
               -> (:namespaces program)
                 .get $ .unwrap-or (.get parts 0) |
                 .and-then $ fn (ns-info)
-                  hint-fn $ Fn NsInfo $ -> (Option DefInfo)
                   .get (:defs ns-info)
                     .unwrap-or (.get parts 1) |
           :examples $ []
@@ -2890,37 +3069,10 @@
           :doc "|ASCII lower case; Calcit strings have no case conversion method."
           :code $ quote $ defn lower-ascii (text)
             foldl (range 65 91) text $ fn (acc code)
-              hint-fn $ Fn String Number $ -> String
               &str:replace acc (char-from-code code)
                 char-from-code $ + code 32
           :examples $ []
           :schema $ quote $ Fn String (-> String)
-        'map-values $ %{} 'CodeEntry (:doc "|Values of a map ordered by key.")
-          :code $ quote $ defn map-values (m)
-            hint-fn $ Fn (Map String V)
-              -> $ List V
-              :generics V
-            -> m .keys .to-list
-              .sort $ fn (a b) (.compare a b)
-              .map $ fn (k)
-                hint-fn $ Fn String $ -> V
-                .unwrap $ .get m k
-          :examples $ []
-          :schema $ quote $ Fn (Map String V)
-            -> $ List V
-            :generics V
-        'name-text $ %{} 'CodeEntry
-          :doc "|Text of a name stored as a tag, symbol or string; empty for nil."
-          :code $ quote $ defn name-text (raw)
-            match raw
-              (:some name)
-                match name
-                  (String text) text
-                  (Tag tag) (.to-string tag)
-                  (Symbol symbol) (.to-string symbol)
-              (:none) |
-          :examples $ []
-          :schema $ quote $ Fn (Option ProgramName) (-> String)
         'ns-imports $ %{} 'CodeEntry
           :doc "|Reads `:require` rules of an `ns` form into referred names and namespace aliases."
           :code $ quote $ defn ns-imports (ns-tree)
@@ -2929,7 +3081,6 @@
                   (String _) ([])
                   (List items) items
                 require-form $ .find forms $ fn (form)
-                  hint-fn $ Fn app.types/SourceTree $ -> Bool
                   match form
                     (String _) false
                     (List _)
@@ -2945,10 +3096,6 @@
                   :refers $ {}
                   :aliases $ {}
                 fn (acc rule)
-                  hint-fn $ Fn
-                    Map Tag $ Map String String
-                    , app.types/SourceTree $ ->
-                      Map Tag $ Map String String
                   match rule
                     (String _) acc
                     (List _)
@@ -2966,14 +3113,10 @@
                               , target
                           (= kind |:refer)
                             foldl (.slice items 2 None) acc $ fn (acc2 name)
-                              hint-fn $ Fn
-                                Map Tag $ Map String String
-                                , String $ ->
-                                  Map Tag $ Map String String
                               update-section acc2 :refers name $ def-id target name
                           true acc
           :examples $ []
-          :schema $ quote $ Fn app.types/SourceTree
+          :schema $ quote $ Fn CirruNode
             -> $ Map Tag $ Map String String
           :tests $ [] $ %{} 'TestEntry (:name |reads-refer-and-as)
             :code $ quote $ let
@@ -2987,41 +3130,42 @@
                 .get
                   .unwrap $ .get imports :aliases
                   , |config
+        'parse-edn $ %{} 'CodeEntry (:doc |)
+          :code $ quote $ defn parse-edn (text)
+            match (try-parse-edn text)
+              (:ok v) v
+              (:err msg) (raise msg)
+          :examples $ []
+          :schema $ quote $ Fn String (-> RawEdn)
         'parse-entries $ %{} 'CodeEntry
           :doc "|Program entries from a Snapshot `:entries` map or IR `:meta :entries`, `default` first."
           :code $ quote $ defn parse-entries (raw)
             match raw
-              (:some raw)
+              (:none) ([])
+              (:some v)
                 let
-                    entries $ map-list-kv
-                      decode-map-as raw $ Map app.program/ProgramName $ Map Tag Dynamic
+                    entries $ map-list-kv (edn-map v)
                       fn (name config)
-                        hint-fn $ Fn ProgramName (Map Tag Dynamic) (-> EntryInfo)
-                        EntryInfo :name
-                          name-text $ nil->option name
-                          , :init-fn
-                            name-text $ decode-map-as (read-field config :init-fn) (Option app.program/ProgramName)
-                            , :reload-fn
-                              name-text $ decode-map-as (read-field config :reload-fn) (Option app.program/ProgramName)
-                              , :description $ read-string config :description
+                        EntryInfo :name name :init-fn
+                          edn-name-text $ read-field config :init-fn
+                          , :reload-fn
+                            edn-name-text $ read-field config :reload-fn
+                            , :description $ read-string config :description
                   .sort entries $ fn (a b)
-                    hint-fn $ Fn EntryInfo EntryInfo $ -> Number
                     cond
                         = (:name a) |default
                         , -1
                       (= (:name b) |default)
                         , 1
                       true $ .compare (:name a) (:name b)
-              (:none) ([])
           :examples $ []
-          :schema $ quote $ Fn (Option Input)
+          :schema $ quote $ Fn (Option RawEdn)
             -> $ List EntryInfo
-            :generics Input
           :tests $ []
             %{} 'TestEntry (:name |entries-default-first)
               :code $ quote $ let
                   entries $ parse-entries $ Some
-                    parse-cirru-edn "|{} (:test $ {} (:init-fn 'app.test/run!) (:reload-fn 'app.test/run!)) (:default $ {} (:init-fn 'app.main/main!) (:reload-fn 'app.main/reload!) (:description |App))"
+                    parse-edn "|{} (:test $ {} (:init-fn 'app.test/run!) (:reload-fn 'app.test/run!)) (:default $ {} (:init-fn 'app.main/main!) (:reload-fn 'app.main/reload!) (:description |App))"
                 assert= ([] |default |test)
                   .map entries $ fn (e) (:name e)
                 assert= |app.main/main! $ :init-fn $ .unwrap (.first entries)
@@ -3029,7 +3173,7 @@
             %{} 'TestEntry (:name |string-and-tag-entry-keys)
               :code $ quote $ let
                   entries $ parse-entries $ Some
-                    parse-cirru-edn "|{} (|main $ {} (:init-fn |app.main/main!)) (:test $ {} (:init-fn |app.test/main!))"
+                    parse-edn "|{} (|main $ {} (:init-fn |app.main/main!)) (:test $ {} (:init-fn |app.test/main!))"
                   names $ .map entries $ fn (e) (:name e)
                 assert= ([] |main |test) names
               :tags $ #{} :unit
@@ -3037,24 +3181,17 @@
           :doc "|Reads `program-ir.cirru` written by `calcit ir` (`:sources` section)."
           :code $ quote $ defn parse-ir (data)
             let
-                meta $ .unwrap-or (read-field data :meta) ({})
-                configs $ .unwrap-or (read-field data :configs) ({})
-                sources $ decode-map-as
-                  .unwrap $ read-field data :sources
-                  Map String $ Map Tag Dynamic
+                empty-map $ RawEdn :map $ {}
+                meta $ .unwrap-or (read-field data :meta) empty-map
+                configs $ .unwrap-or (read-field data :configs) empty-map
+                sources $ edn-map $ .unwrap (read-field data :sources)
                 namespaces $ .filter-map-kv sources $ fn (ns-name file)
                   let
-                      defs $ decode-map-as
-                        .unwrap $ read-field file :defs
-                        Map String $ Map Tag Dynamic
+                      defs $ edn-map $ .unwrap (read-field file :defs)
                     MapEntryDecision :keep ns-name $ NsInfo :name ns-name :origin
-                      decode-map-as
-                        .unwrap $ read-field file :origin
-                        , 'Tag
+                      edn-origin $ .unwrap $ read-field file :origin
                       , :doc (read-string file :ns-doc) :code
-                        decode-map-as
-                          .unwrap $ read-field file :ns-code
-                          , 'CirruQuote
+                        edn-quote $ .unwrap $ read-field file :ns-code
                         , :defs $ .filter-map-kv defs
                           fn (def-name d)
                             MapEntryDecision :keep def-name $ parse-ir-def ns-name def-name d
@@ -3063,15 +3200,15 @@
                   parse-entries $ Some listed
                 (:none)
                   [] $ EntryInfo :name |default :init-fn
-                    name-text $ decode-map-as (read-field configs :init-fn) (Option app.program/ProgramName)
+                    edn-name-text $ read-field configs :init-fn
                     , :reload-fn
-                      name-text $ decode-map-as (read-field configs :reload-fn) (Option app.program/ProgramName)
+                      edn-name-text $ read-field configs :reload-fn
                       , :description |
           :examples $ []
-          :schema $ quote $ Fn Input (-> Program) (:generics Input)
+          :schema $ quote $ Fn RawEdn (-> Program)
           :tests $ [] $ %{} 'TestEntry (:name |reads-sources)
             :code $ quote $ let
-                program $ parse-program $ parse-cirru-edn sample-ir
+                program $ parse-program sample-ir
                 info $ .unwrap $ lookup-def program |app.main/main!
               assert= :ir $ :format program
               assert= |app.main/main! $ :init-fn program
@@ -3083,79 +3220,55 @@
         'parse-ir-def $ %{} 'CodeEntry (:doc "|One definition entry of `:sources`.")
           :code $ quote $ defn parse-ir-def (ns-name def-name d)
             let
-                kind $ read-field d :kind
+                source $ edn-quote $ .unwrap (read-field d :source)
+                deps $ .map
+                  edn-list $ .unwrap-or (read-field d :deps)
+                    RawEdn :list $ []
+                  fn (item)
+                    edn-name-text $ Some item
+                type-pairs $ edn-list $ .unwrap-or (read-field d :types)
+                  RawEdn :list $ []
+                init-types $ {}
+                types $ foldl type-pairs init-types $ fn (acc item)
+                  let
+                      pair $ edn-list item
+                    .assoc acc
+                      edn-name-text $ .get pair 0
+                      edn-name-text $ .get pair 1
               DefInfo :id (def-id ns-name def-name) :ns ns-name :name def-name :doc (read-string d :doc) :head (read-string d :head) :kind
-                match kind
-                  (:some raw)
-                    .to-string $ decode-map-as raw 'Tag
-                  (:none) |
-                , :source
-                  decode-map-as
-                    .unwrap $ read-field d :source
-                    , 'CirruQuote
-                  , :schema (read-option-string d :schema) :type (read-option-string d :type) :deps
-                    decode-map-as
-                      .unwrap $ read-field d :deps
-                      List String
-                    , :types
-                      foldl
-                        decode-map-as
-                          .unwrap $ read-field d :types
-                          List $ List String
-                        {}
-                        fn (acc pair)
-                          hint-fn $ Fn (Map String String) (List String)
-                            -> $ Map String String
-                          .assoc acc
-                            .unwrap-or (.get pair 0) |
-                            .unwrap-or (.get pair 1) |
-                      , :hash (read-string d :hash) :error (read-option-string d :error) :size
-                        source-size $ decode-map-as
-                          .unwrap $ read-field d :source
-                          , 'CirruQuote
-                        , :tests $ parse-tests $ read-field d :tests
+                edn-name-text $ read-field d :kind
+                , :source source :schema (read-option-string d :schema) :type (read-option-string d :type) :deps deps :types types :hash (read-string d :hash) :error (read-option-string d :error) :size (source-size source) :tests $ parse-tests $ read-field d :tests
           :examples $ []
-          :schema $ quote $ Fn String String Input (-> DefInfo) (:generics Input)
+          :schema $ quote $ Fn String String RawEdn (-> DefInfo)
         'parse-program $ %{} 'CodeEntry
           :doc "|Reads either a `calcit ir` artifact or a `calcit.cirru` Snapshot."
-          :code $ quote $ defn parse-program (data)
-            if
-              .some? $ read-field data :sources
-              parse-ir data
-              if
-                .some? $ read-field data :files
-                parse-snapshot data
-                raise "|Expected program-ir.cirru with :sources, or a calcit.cirru Snapshot with :files"
+          :code $ quote $ defn parse-program (text)
+            match (try-parse-program text)
+              (:ok p) p
+              (:err msg) (raise msg)
           :examples $ []
-          :schema $ quote $ Fn Input (-> Program) (:generics Input)
+          :schema $ quote $ Fn String (-> Program)
         'parse-snapshot $ %{} 'CodeEntry
           :doc "|Reads a `calcit.cirru` Snapshot. Types are only the declared schemas; dependencies are resolved from symbols."
           :code $ quote $ defn parse-snapshot (data)
             let
-                files $ decode-map-as
-                  .unwrap $ read-field data :files
-                  Map Symbol Dynamic
-                default-entry $ .unwrap-or
-                  read-field
-                    .unwrap-or (read-field data :entries) ({})
-                    , :default
-                  {}
+                empty-map $ RawEdn :map $ {}
+                files $ edn-map $ .unwrap (read-field data :files)
+                entries-map $ .unwrap-or (read-field data :entries) empty-map
+                default-entry $ .unwrap-or (read-field entries-map :default) empty-map
                 raw-init $ read-field default-entry :init-fn
-                bare $ .filter-map-kv files $ fn (ns-sym file)
-                  MapEntryDecision :keep (.to-string ns-sym)
-                    parse-snapshot-ns (.to-string ns-sym) file
+                bare $ .filter-map-kv files $ fn (ns-name file)
+                  MapEntryDecision :keep ns-name $ parse-snapshot-ns ns-name file
                 namespaces $ .filter-map-kv bare $ fn (ns-name ns-info)
                   MapEntryDecision :keep ns-name $ assoc ns-info :defs $ .filter-map-kv (:defs ns-info)
                     fn (def-name info)
                       MapEntryDecision :keep def-name $ assoc info :deps $ source-deps bare ns-info info
-              Program :package (read-string data :package) :calcit-version | :format :snapshot :init-fn
-                name-text $ decode-map-as raw-init $ Option app.program/ProgramName
-                , :namespaces namespaces :users (collect-users namespaces) :entries $ parse-entries $ read-field data :entries
+              Program :package (read-string data :package) :calcit-version | :format :snapshot :init-fn (edn-name-text raw-init) :namespaces namespaces :users (collect-users namespaces) :entries $ parse-entries $ read-field data :entries
           :examples $ []
-          :schema $ quote $ Fn Input (-> Program) (:generics Input)
+          :schema $ quote $ Fn RawEdn (-> Program)
           :tests $ [] $ %{} 'TestEntry (:name |reads-snapshot)
             :code $ quote $ let
-                program $ parse-program $ parse-cirru-edn sample-snapshot
+                program $ parse-program sample-snapshot
                 main $ .unwrap $ lookup-def program |app.main/main!
               assert= :snapshot $ :format program
               assert= ([] |app.main/double) (:deps main)
@@ -3165,131 +3278,111 @@
           :doc "|One `CodeEntry` of a Snapshot, before dependencies are resolved."
           :code $ quote $ defn parse-snapshot-def (ns-name def-name entry)
             let
-                code $ decode-map-as
-                  .unwrap $ read-field entry :code
-                  , 'CirruQuote
+                code $ edn-quote $ .unwrap (read-field entry :code)
                 schema $ read-field entry :schema
-              DefInfo :id (def-id ns-name def-name) :ns ns-name :name def-name :doc (read-string entry :doc) :head
-                first-leaf $ code->tree code
-                , :kind | :source code :schema
-                  match schema
-                    (:some raw)
-                      Some $ quote-text $ decode-map-as raw 'CirruQuote
-                    (:none) None
-                  , :type None :deps ([]) :types ({}) :hash | :error None :size (source-size code) :tests $ parse-tests $ read-field entry :tests
+              DefInfo :id (def-id ns-name def-name) :ns ns-name :name def-name :doc (read-string entry :doc) :head (first-leaf code) :kind | :source code :schema
+                match schema
+                  (:some raw)
+                    Some $ quote-text $ edn-quote raw
+                  (:none) None
+                , :type None :deps ([]) :types ({}) :hash | :error None :size (source-size code) :tests $ parse-tests $ read-field entry :tests
           :examples $ []
-          :schema $ quote $ Fn String String Input (-> DefInfo) (:generics Input)
+          :schema $ quote $ Fn String String RawEdn (-> DefInfo)
         'parse-snapshot-ns $ %{} 'CodeEntry (:doc "|One `FileEntry` of a Snapshot.")
           :code $ quote $ defn parse-snapshot-ns (ns-name file)
             let
                 ns-entry $ .unwrap $ read-field file :ns
-                defs $ decode-map-as
-                  .unwrap $ read-field file :defs
-                  Map Symbol Dynamic
+                defs $ edn-map $ .unwrap (read-field file :defs)
               NsInfo :name ns-name :origin :project :doc (read-string ns-entry :doc) :code
-                decode-map-as
-                  .unwrap $ read-field ns-entry :code
-                  , 'CirruQuote
-                , :defs $ .filter-map-kv defs $ fn (def-sym entry)
-                  MapEntryDecision :keep (.to-string def-sym)
-                    parse-snapshot-def ns-name (.to-string def-sym) entry
+                edn-quote $ .unwrap $ read-field ns-entry :code
+                , :defs $ .filter-map-kv defs $ fn (def-name entry)
+                  MapEntryDecision :keep def-name $ parse-snapshot-def ns-name def-name entry
           :examples $ []
-          :schema $ quote $ Fn String Input (-> NsInfo) (:generics Input)
+          :schema $ quote $ Fn String RawEdn (-> NsInfo)
         'parse-tests $ %{} 'CodeEntry
           :doc "|Definition tests from IR `:tests` maps or Snapshot `TestEntry` records."
           :code $ quote $ defn parse-tests (raw)
             match raw
-              (:some raw)
-                if (list? raw)
-                  .map raw $ fn (test)
-                    let
-                        input $ if (struct? test)
-                          decode-map-as (&struct:to-map test) app.types/TestEntryInput
-                          decode-map-as test app.types/TestEntryInput
-                        name $ match (:name input)
-                          (:some text) text
-                          (:none) |
-                      TestInfo :name name :source $ :code input
-                  raise "|Expected tests as a List"
               (:none) ([])
+              (:some v)
+                match v
+                  (:list xs)
+                    .map xs $ fn (item)
+                      TestInfo :name (read-string item :name) :source $ edn-quote $ .unwrap (read-field item :code)
+                  _ $ raise "|Expected tests as a List"
           :examples $ []
-          :schema $ quote $ Fn (Option Input)
+          :schema $ quote $ Fn (Option RawEdn)
             -> $ List TestInfo
-            :generics Input
-            :open :decode
           :tests $ [] $ %{} 'TestEntry (:name |reads-ir-and-snapshot-tests)
             :code $ quote $ do
               assert= ([] |doubles)
                 .map
-                  parse-tests $ Some $ parse-cirru-edn "|[] $ {} (:name |doubles) (:code $ quote $ assert= 4 $ double 2)"
+                  parse-tests $ Some $ parse-edn "|[] $ {} (:name |doubles) (:code $ quote $ assert= 4 $ double 2)"
                   fn (t) (:name t)
               assert= ([] |rec)
                 .map
-                  parse-tests $ Some $ parse-cirru-edn "|[] $ %{} 'TestEntry (:name |rec) (:code $ quote $ do 1)"
+                  parse-tests $ Some $ parse-edn "|[] $ %{} 'TestEntry (:name |rec) (:code $ quote $ do 1)"
                   fn (t) (:name t)
               assert= ([]) (parse-tests None)
         'quote-text $ %{} 'CodeEntry
           :doc "|One-line text of a quoted Cirru expression such as a schema."
           :code $ quote $ defn quote-text (code)
-            if (.leaf? code)
-              .unwrap-or (.leaf-text code) |
-              .trim $ format-cirru $ [] (&cirru-quote:to-list code)
+            match code
+              (String leaf) leaf
+              (List _)
+                .trim $ format-cirru $ [] code
           :examples $ []
-          :schema $ quote $ Fn CirruQuote (-> String)
+          :schema $ quote $ Fn CirruNode (-> String)
         'read-field $ %{} 'CodeEntry
           :doc "|Reads a field of a Snapshot record or a plain map; nil when missing."
           :code $ quote $ defn read-field (value field)
-            let
-                fields $ cond
-                    nil? value
-                    {}
-                  (struct? value) (&struct:to-map value)
-                  true $ decode-map-as value 'Map
-              match (get fields field)
-                (:some raw) (nil->option raw)
-                (:none) None
+            match value
+              (:map m)
+                match
+                  .get m $ .to-string field
+                  (:some v)
+                    match v
+                      (:nil) None
+                      _ $ Some v
+                  (:none) None
+              _ None
           :examples $ []
-          :schema $ quote $ Fn Input Tag
-            -> $ Option Dynamic
-            :generics Input
-            :open :decode
+          :schema $ quote $ Fn RawEdn Tag
+            -> $ Option RawEdn
           :tests $ [] $ %{} 'TestEntry (:name |typed-map-and-record-inputs)
             :code $ quote $ let
-                fields $ assert-type
-                  {} (:name |map) (:description |Example)
-                  Map Tag String
-                entry $ app.types/EntryInfo :name |record :init-fn |app.main/main! :reload-fn |app.main/reload! :description |Example
-                entries $ Some $ assert-type
-                  {} $ :default fields
-                  Map Tag $ Map Tag String
-                source $ decode-map-as (parse-cirru-edn "|quote $ do 1") CirruQuote
-                test-data $ assert-type
-                  {} $ :code source
-                  Map Tag CirruQuote
-              assert= (Some |map) (read-field fields :name)
+                fields $ parse-edn "|{} (:name |map) (:description |Example)"
+                entry $ parse-edn "|%{} 'EntryInfo (:name |record) (:init-fn |app.main/main!) (:reload-fn |app.main/reload!) (:description |Example)"
+                entries $ Some $ parse-edn "|{} (:default $ {} (:name |map) (:description |Example))"
+                source $ edn-quote $ parse-edn "|quote $ do 1"
+                test-data $ parse-edn "|[] $ {} (:code $ quote $ do 1)"
+              assert=
+                Some $ RawEdn :str |map
+                read-field fields :name
               assert= (Some |record) (read-option-string entry :name)
               assert= |Example $ read-string entry :description
-              assert= |Example $ .unwrap $ get fields :description
-              assert= |record $ :name entry
               assert= |Example $ :description $ .unwrap
                 .first $ parse-entries entries
               assert= source $ :source $ .unwrap
-                .first $ parse-tests $ Some ([] test-data)
+                .first $ parse-tests $ Some test-data
         'read-option-string $ %{} 'CodeEntry (:doc "|Reads an optional string field.")
           :code $ quote $ defn read-option-string (value field)
             match (read-field value field)
-              (:some raw)
-                Some $ decode-map-as raw 'String
+              (:some v)
+                match v
+                  (:str s) (Some s)
+                  (:tag s) (Some s)
+                  (:sym s) (Some s)
+                  _ None
               (:none) None
           :examples $ []
-          :schema $ quote $ Fn Input Tag
+          :schema $ quote $ Fn RawEdn Tag
             -> $ Option String
-            :generics Input
         'read-string $ %{} 'CodeEntry (:doc "|Reads a string field, empty when missing.")
           :code $ quote $ defn read-string (value field)
             .unwrap-or (read-option-string value field) |
           :examples $ []
-          :schema $ quote $ Fn Input Tag (-> String) (:generics Input)
+          :schema $ quote $ Fn RawEdn Tag (-> String)
         'resolve-leaf $ %{} 'CodeEntry
           :doc "|Resolves a symbol leaf inside `ns-info` to a definition id: qualified names, `:as` aliases, `:refer` names, same-namespace definitions, then calcit.core."
           :code $ quote $ defn resolve-leaf (namespaces ns-info leaf)
@@ -3301,7 +3394,7 @@
             -> $ Option String
           :tests $ [] $ %{} 'TestEntry (:name |resolves-local-and-imported)
             :code $ quote $ let
-                program $ parse-program $ parse-cirru-edn sample-snapshot
+                program $ parse-program sample-snapshot
                 namespaces $ :namespaces program
                 main-ns $ .unwrap $ get namespaces |app.main
               assert= (Some |app.main/double) (resolve-leaf namespaces main-ns |double)
@@ -3331,7 +3424,6 @@
                 known? $ -> namespaces
                   .get $ .unwrap-or (.get parts 0) |
                   .map $ fn (target)
-                    hint-fn $ Fn NsInfo $ -> Bool
                     .contains-key? (:defs target)
                       .unwrap-or (.get parts 1) |
                   .unwrap-or false
@@ -3358,13 +3450,11 @@
               ->
                 all-defs $ :namespaces program
                 .flat-map $ fn (info)
-                  hint-fn $ Fn DefInfo $ -> (List SearchHit)
                   let
                       score $ fuzzy-score q (:id info) (:name info)
                       project? $ -> (:namespaces program)
                         .get $ :ns info
                         .map $ fn (ns-info)
-                          hint-fn $ Fn NsInfo $ -> Bool
                           = :project $ :origin ns-info
                         .unwrap-or false
                     if (< score 0) ([])
@@ -3372,7 +3462,6 @@
                         if project? (+ score 30) score
                         , :id $ :id info
                 .sort $ fn (a b)
-                  hint-fn $ Fn SearchHit SearchHit $ -> Number
                   if
                     = (:score a) (:score b)
                     .compare (:id a) (:id b)
@@ -3384,10 +3473,20 @@
             -> $ List String
           :tests $ [] $ %{} 'TestEntry (:name |fuzzy-quick-open)
             :code $ quote $ let
-                program $ parse-program $ parse-cirru-edn sample-ir
+                program $ parse-program sample-ir
               assert= ([] |app.main/double) (search-defs program |dbl 10)
               assert= ([] |app.main/main! |app.main/double) (search-defs program |main 10)
               assert= 2 $ .len $ search-defs program | 10
+        'sorted-values $ %{} 'CodeEntry (:doc "|Values of a map ordered by key.")
+          :code $ quote $ defn sorted-values (m)
+            -> m .keys .to-list
+              .sort $ fn (a b) (.compare a b)
+              .map $ fn (k)
+                .unwrap $ .get m k
+          :examples $ []
+          :schema $ quote $ Fn (Map String V)
+            -> $ List V
+            :generics V
         'source-deps $ %{} 'CodeEntry
           :doc "|Definitions a Snapshot definition refers to, resolved from its symbol leaves."
           :code $ quote $ defn source-deps (namespaces ns-info info)
@@ -3405,9 +3504,7 @@
                     (:none) ([])
                 .to-set
                 .to-list
-                .sort $ fn (a b)
-                  hint-fn $ Fn String String $ -> Number
-                  .compare a b
+                .sort $ fn (a b) (.compare a b)
           :examples $ []
           :schema $ quote $ Fn (Map String NsInfo) NsInfo DefInfo
             -> $ List String
@@ -3416,7 +3513,7 @@
           :code $ quote $ defn source-size (code)
             .len $ cirru-leaves $ code->tree code
           :examples $ []
-          :schema $ quote $ Fn CirruQuote (-> Number)
+          :schema $ quote $ Fn CirruNode (-> Number)
         'split-id $ %{} 'CodeEntry
           :doc "|Splits `ns/def` at the first slash; definition names may contain `/` themselves."
           :code $ quote $ defn split-id (id)
@@ -3443,6 +3540,36 @@
               (:none) false
           :examples $ []
           :schema $ quote $ Fn String String (-> Bool)
+        'try-parse-edn $ %{} 'CodeEntry (:doc |)
+          :code $ quote $ defn try-parse-edn (text)
+            match (try-parse-cirru-list text)
+              (:err msg) (Result :err msg)
+              (:ok nodes)
+                let
+                    exprs $ .filter nodes $ fn (node)
+                      not $ edn-comment? node
+                  if
+                    = (.len exprs) 1
+                    decode-edn-node $ .unwrap $ .first exprs
+                    Result :err "|Expected a single Cirru EDN expression"
+          :examples $ []
+          :schema $ quote $ Fn String
+            -> $ Result RawEdn String
+        'try-parse-program $ %{} 'CodeEntry (:doc |)
+          :code $ quote $ defn try-parse-program (text)
+            match (try-parse-edn text)
+              (:err msg) (Result :err msg)
+              (:ok data)
+                if
+                  .some? $ read-field data :sources
+                  Result :ok $ parse-ir data
+                  if
+                    .some? $ read-field data :files
+                    Result :ok $ parse-snapshot data
+                    Result :err "|Expected program-ir.cirru with :sources, or a calcit.cirru Snapshot with :files"
+          :examples $ []
+          :schema $ quote $ Fn String
+            -> $ Result Program String
         'update-section $ %{} 'CodeEntry
           :doc "|Sets one entry of a named section in the imports map."
           :code $ quote $ defn update-section (acc section k v)
@@ -3467,7 +3594,6 @@
                 question $ .trim $ :prompt-draft prefs
                 stack $ :stack prefs
                 sections $ .map stack $ fn (id)
-                  hint-fn $ Fn String $ -> String
                   match (lookup-def program id)
                     (:some info)
                       def-section info $ :prompt-source? prefs
@@ -3491,7 +3617,7 @@
           :schema $ quote $ Fn app.types/Program Prefs String (-> String)
           :tests $ [] $ %{} 'TestEntry (:name |prompt-from-open-panels)
             :code $ quote $ let
-                program $ parse-program $ parse-cirru-edn sample-ir
+                program $ parse-program sample-ir
                 prefs $ Prefs :stack ([] |app.main/main! |app.main/double) :filter | :show-libs? false :inline-types? false :view :code :prompt-open? true :prompt-draft "|Why is n Dynamic?" :prompt-source? true :nav-hidden? false
                 text $ compose-prompt program prefs |program-ir.cirru
               assert= true $ .starts-with? text "|Why is n Dynamic?"
@@ -3509,9 +3635,7 @@
                   .filter-kv $ fn (path t) (.includes? t |Dynamic)
                   .keys
                   .to-list
-                  .sort $ fn (a b)
-                    hint-fn $ Fn String String $ -> Number
-                    .compare a b
+                  .sort $ fn (a b) (.compare a b)
               ->
                 []
                   str "|### `" (:id info) "|`\n"
@@ -3568,7 +3692,7 @@
           :schema $ quote StructDef
         'DefInfo $ %{} 'CodeEntry
           :doc "|One definition as shown by the viewer, from `calcit ir` `:sources` or a Snapshot."
-          :code $ quote $ defstruct DefInfo (:id String) (:ns String) (:name String) (:doc String) (:head String) (:kind String) (:source CirruQuote)
+          :code $ quote $ defstruct DefInfo (:id String) (:ns String) (:name String) (:doc String) (:head String) (:kind String) (:source CirruNode)
             :schema $ Option String
             :type $ Option String
             :deps $ List String
@@ -3586,7 +3710,7 @@
           :schema $ quote StructDef
         'NsInfo $ %{} 'CodeEntry
           :doc "|A namespace with its definitions; `:origin` is `:project`, `:dep` or `:core`."
-          :code $ quote $ defstruct NsInfo (:name String) (:origin Tag) (:doc String) (:code CirruQuote)
+          :code $ quote $ defstruct NsInfo (:name String) (:origin Tag) (:doc String) (:code CirruNode)
             :defs $ Map String app.types/DefInfo
           :examples $ []
           :schema $ quote StructDef
@@ -3639,11 +3763,6 @@
             :entries $ List app.types/EntryInfo
           :examples $ []
           :schema $ quote StructDef
-        'SourceTree $ %{} 'CodeEntry
-          :doc "|A Cirru source node: one String token or a recursively nested List of SourceTree. This models quoted source, not arbitrary EDN."
-          :code $ quote $ defunion SourceTree String (List SourceTree)
-          :examples $ []
-          :schema $ quote UnionDef
         'Store $ %{} 'CodeEntry
           :doc "|Application state. `:stack` holds the definition ids of the open panels from left to right."
           :code $ quote $ defstruct Store
@@ -3671,16 +3790,8 @@
             :side-toggled $ Set String
           :examples $ []
           :schema $ quote StructDef
-        'TestEntryInput $ %{} 'CodeEntry
-          :doc "|One test entry from IR or Snapshot: name is optional and code is the quoted test body."
-          :code $ quote $ defstruct TestEntryInput
-            :name $ Option String
-            :code CirruQuote
-            :tags $ Option $ Set Tag
-          :examples $ []
-          :schema $ quote StructDef
         'TestInfo $ %{} 'CodeEntry (:doc "|A test attached to a definition.")
-          :code $ quote $ defstruct TestInfo (:name String) (:source CirruQuote)
+          :code $ quote $ defstruct TestInfo (:name String) (:source CirruNode)
           :examples $ []
           :schema $ quote StructDef
         'ViewTab $ %{} 'CodeEntry (:doc |)
@@ -3690,13 +3801,11 @@
         'parse-prefs $ %{} 'CodeEntry
           :doc "|Parse saved preference text as data, fully validate fields, and rebuild local Prefs; serialized Struct names do not prove nominal identity."
           :code $ quote $ defn parse-prefs (text)
-            let
-                data $ parse-cirru-edn text
-              decode-map-as
-                if (struct? data) (&struct:to-map data) data
-                , app.types/Prefs
+            match (try-parse-cirru-edn-as text app.types/Prefs)
+              (:ok prefs) prefs
+              (:err msg) (raise msg)
           :examples $ []
-          :schema $ quote $ Fn String (-> Prefs) (:open :decode)
+          :schema $ quote $ Fn String (-> Prefs)
           :tests $ [] $ %{} 'TestEntry (:name |saved-preferences-roundtrip)
             :code $ quote $ let
                 prefs $ struct-with (:prefs app.updater/store)
@@ -3865,7 +3974,7 @@
           :tests $ []
             %{} 'TestEntry (:name |history-back-forward)
               :code $ quote $ let
-                  program $ parse-program $ parse-cirru-edn sample-ir
+                  program $ parse-program sample-ir
                   loaded $ updater store $ Op :load program |program-ir.cirru 1
                   opened $ updater loaded $ Op :open 1 |app.main/double
                   back $ updater opened $ Op :back
@@ -3892,7 +4001,7 @@
                 assert= None $ :watching $ updater watching (Op :stop-watching)
             %{} 'TestEntry (:name |open-load-and-refresh)
               :code $ quote $ let
-                  program $ parse-program $ parse-cirru-edn sample-ir
+                  program $ parse-program sample-ir
                   loaded $ updater store $ Op :load program |program-ir.cirru 1
                   opened $ updater loaded $ Op :open 1 |app.main/double
                   reopened $ updater opened $ Op :open 0 |app.main/double
@@ -3928,14 +4037,11 @@
                   ->
                     all-defs $ :namespaces program
                     .filter $ fn (info)
-                      hint-fn $ Fn DefInfo $ -> Bool
                       match
                         lookup-def old $ :id info
                         (:some prev) (not= prev info)
                         (:none) true
-                    .map $ fn (info)
-                      hint-fn $ Fn DefInfo $ -> String
-                      :id info
+                    .map $ fn (info) (:id info)
                     .to-set
           :examples $ []
           :schema $ quote $ Fn (Option app.types/Program) app.types/Program

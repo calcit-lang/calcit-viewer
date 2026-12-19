@@ -11,7 +11,7 @@ import { join } from 'node:path';
 import * as clt from '../js-out/calcit.core.mjs';
 import { store, updater } from '../js-out/app.updater.mjs';
 import { Op } from '../js-out/app.types.mjs';
-import { parse_program, lookup_def } from '../js-out/app.program.mjs';
+import { parse_program, lookup_def, quote_text } from '../js-out/app.program.mjs';
 import { load_text_$x_ } from '../js-out/app.loader.mjs';
 import { comp_container } from '../js-out/app.comp.container.mjs';
 import { call_json } from '../js-out/app.comp.graph.mjs';
@@ -19,7 +19,7 @@ import { make_string } from '../js-out/respo.render.html.mjs';
 
 const t = clt.init_tags(['package', 'calcit-version', 'format', 'init-fn', 'entries', 'namespaces', 'users', 'origin', 'defs', 'kind', 'head', 'doc', 'types', 'deps', 'tests', 'name', 'type', 'schema', 'source', 'ir', 'project', 'core', 'some', 'program']);
 const text = readFileSync(new URL('./fixtures/contract-ir.cirru', import.meta.url), 'utf8');
-const program = parse_program(clt.parse_cirru_edn(text));
+const program = parse_program(text);
 
 const field = (v, k) => clt.option_$o_unwrap(clt.get(v, k));
 const toArray = xs => { const out = []; for (let i = 0; i < clt.count(xs); i++) out.push(clt.option_$o_unwrap(clt.get(xs, i))); return out; };
@@ -38,7 +38,7 @@ test('program metadata and entries come from :meta', () => {
 
 test('Snapshot entry names decode consistently across metadata and entry rows', () => {
   for (const name of ["'app.main/main!", "|app.main/main!", ":app.main/main!"]) {
-    const snapshot = clt.parse_cirru_edn(`{} (:package |app) (:files $ {}) (:entries $ {} (:default $ {} (:init-fn ${name})))`);
+    const snapshot = `{} (:package |app) (:files $ {}) (:entries $ {} (:default $ {} (:init-fn ${name})))`;
     const loaded = parse_program(snapshot);
     const [entry] = toArray(field(loaded, t.entries));
     assert.equal(field(loaded, t['init-fn']), 'app.main/main!');
@@ -67,7 +67,7 @@ test('definitions carry source, schema, inferred types, deps and tests', () => {
 
 test('Point source preserves the field type in legacy and current IR', () => {
   const legacyPoint = def('app.main/Point');
-  assert.match(clt.format_cirru_edn(field(legacyPoint, t.source)), /defstruct Point \$ :x 'Number/);
+  assert.match(quote_text(field(legacyPoint, t.source)), /defstruct Point \$ :x 'Number/);
 
   const out = mkdtempSync(join(tmpdir(), 'viewer-contract-ir-'));
   try {
@@ -75,9 +75,9 @@ test('Point source preserves the field type in legacy and current IR', () => {
       cwd: new URL('./fixtures/', import.meta.url),
     });
     const currentIR = readFileSync(join(out, 'program-ir.cirru'), 'utf8');
-    const currentProgram = parse_program(clt.parse_cirru_edn(currentIR));
+    const currentProgram = parse_program(currentIR);
     const point = clt.option_$o_unwrap(lookup_def(currentProgram, 'app.main/Point'));
-    assert.match(clt.format_cirru_edn(field(point, t.source)), /defstruct Point \$ :x Number/);
+    assert.match(quote_text(field(point, t.source)), /defstruct Point \$ :x Number/);
     let current = store;
     load_text_$x_(currentIR, 'program-ir.cirru', op => { current = updater(current, op); });
     const focus = clt._PCT__$o__$o_(Op, clt.to_tag('focus'), 'app.main/Point');
@@ -122,7 +122,7 @@ test('sunburst assigns shared callees to the first caller and stops after six le
     `(|${name} $ {} (:source $ quote $ def ${name} 0) (:types $ []) (:deps $ [] ${deps.map(dep => `|graph/${dep}`).join(' ')}))`
   ).join(' ');
   const source = `{} (:sources $ {} (|graph $ {} (:origin :project) (:ns-code $ quote $ ns graph) (:defs $ {} ${defs})))`;
-  const graph = parse_program(clt.parse_cirru_edn(source));
+  const graph = parse_program(source);
   const tree = JSON.parse(call_json(graph, false, 'graph/root'));
   const shape = node => [node.n, ...node.c.map(shape)];
   assert.deepEqual(shape(tree), ['root', ['left', ['shared', ['third', ['fourth', ['fifth', ['sixth']]]]]], ['right']]);

@@ -16,7 +16,7 @@ import { event__GT_edn } from '../js-out/respo.util.format.mjs';
 const t = clt.init_tags(['click', 'event', 'children', 'node', 'some', 'none', 'error', 'program', 'prefs', 'stack', 'file-name', 'namespaces', 'defs', 'types', 'loading', 'focus', 'restore']);
 const map = clt._$n__$M_;
 const field = (v, k) => clt.option_$o_unwrap(clt.get(v, k));
-const toArray = xs => { const out = []; for (let i = 0; i < clt.count(xs); i++) out.push(clt.option_$o_unwrap(clt.nth(xs, i))); return out; };
+const toArray = xs => { const out = []; for (let i = 0; i < clt.count(xs); i++) out.push(clt.option_$o_unwrap(clt.get(xs, i))); return out; };
 const source = readFileSync(new URL('../calcit.cirru', import.meta.url), 'utf8');
 
 
@@ -67,7 +67,7 @@ test('saved preferences restore the selected panel before the cached file loads'
 });
 
 test('clicking a definition in the navigation opens it as the first panel', () => {
-  const program = parse_program(clt.parse_cirru_edn(sample_ir));
+  const program = parse_program(sample_ir);
   const run = collect(store);
   const info = clt.option_$o_unwrap(lookup_def(program, 'app.main/double'));
   handler(comp_nav_def(info, false, false), t.click)(null, run.d);
