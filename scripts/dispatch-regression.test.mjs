@@ -5,7 +5,7 @@ import * as clt from '../js-out/calcit.core.mjs';
 import { store, updater } from '../js-out/app.updater.mjs';
 import { Op, parse_prefs } from '../js-out/app.types.mjs';
 import { parse_program, lookup_def, sample_ir } from '../js-out/app.program.mjs';
-import { on_file_change, load_text_$x_ } from '../js-out/app.loader.mjs';
+import { on_file_change, load_text_$x_, load_remote_$x_ } from '../js-out/app.loader.mjs';
 import { comp_container, comp_welcome } from '../js-out/app.comp.container.mjs';
 import { with_memo_frame } from '../js-out/respo.memo.mjs';
 import { comp_nav_def } from '../js-out/app.comp.nav.mjs';
@@ -124,11 +124,66 @@ test('file watch option follows browser capability', () => {
   const previous = globalThis.window;
   try {
     globalThis.window = {};
-    assert.equal(with_memo_frame(() => make_string(comp_welcome())).includes('Watch a file'), false);
+    assert.equal(with_memo_frame(() => make_string(comp_welcome(''))).includes('Watch a file'), false);
     globalThis.window = { showOpenFilePicker() {} };
-    assert.equal(with_memo_frame(() => make_string(comp_welcome())).includes('Watch a file'), true);
+    assert.equal(with_memo_frame(() => make_string(comp_welcome(''))).includes('Watch a file'), true);
+    assert.equal(with_memo_frame(() => make_string(comp_welcome('calcit-lang/calcit-viewer'))).includes('Load URL'), true);
   } finally {
     if (previous === undefined) delete globalThis.window;
     else globalThis.window = previous;
   }
+});
+
+test('Snapshot mode shows mode banner and hint; IR mode shows IR badge without Snapshot banner', () => {
+  const snapRun = collect(store);
+  load_text_$x_(source, 'calcit.cirru', snapRun.d);
+  const snapHtml = with_memo_frame(() => make_string(comp_container(snapRun.get())));
+  assert.match(snapHtml, /Snapshot mode/);
+  assert.match(snapHtml, /calcit calcit\.cirru ir --sources-only/);
+
+  const irRun = collect(store);
+  load_text_$x_(sample_ir, 'program-ir.cirru', irRun.d);
+  const irHtml = with_memo_frame(() => make_string(comp_container(irRun.get())));
+  assert.match(irHtml, /IR mode/);
+  assert.doesNotMatch(irHtml, /Snapshot mode/);
+});
+
+test('remote GitHub loader falls back from main to master on 404', async () => {
+  const savedFetch = globalThis.fetch;
+  const seen = [];
+  const run = collect(store);
+  try {
+    globalThis.fetch = async (url) => {
+      seen.push(url);
+      if (url.includes('/main/')) return { ok: false, status: 404, text: async () => '' };
+      return { ok: true, status: 200, text: async () => sample_ir };
+    };
+    load_remote_$x_('calcit-lang/calcit-viewer', run.d);
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    assert.deepEqual(seen, [
+      'https://raw.githubusercontent.com/calcit-lang/calcit-viewer/main/calcit.cirru',
+      'https://raw.githubusercontent.com/calcit-lang/calcit-viewer/master/calcit.cirru',
+    ]);
+    assert.equal(field(run.get(), t['file-name']), 'calcit-lang/calcit-viewer');
+    assert.equal(clt._$n_enum_$o_nth(field(run.get(), t.program), 0), t.some);
+  } finally {
+    if (savedFetch === undefined) delete globalThis.fetch;
+    else globalThis.fetch = savedFetch;
+  }
+});
+
+test('typed-core metadata pills and traits/implementors/shape render in panel', () => {
+  const typedIr = `{} (:configs $ {} (:init-fn |app.main/Point)) (:meta $ {} (:calcit-version |0.69.8) (:package |app) (:schema-version 1)) (:sources $ {} (|app.main $ {} (:origin :project) (:ns-doc |) (:ns-code $ quote $ ns app.main) (:defs $ {} (|Point $ {} (:doc "|2D point") (:hash |md5:1) (:head |defstruct) (:kind :struct) (:layer :static-core) (:features $ [] :io :state) (:traits $ [] |calcit.core/Show) (:implementors $ [] |app.main/Point) (:shape $ {} (:kind :struct) (:fields $ [] ([] :x |Number) ([] :y |Number))) (:deps $ []) (:source $ quote $ defstruct Point (:x Number) (:y Number)) (:types $ [])))))`;
+  const run = collect(store);
+  load_text_$x_(typedIr, 'program-ir.cirru', run.d);
+  const html = with_memo_frame(() => make_string(comp_container(run.get())));
+  assert.match(html, /static-core/);
+  assert.match(html, /:io/);
+  assert.match(html, /:state/);
+  assert.match(html, /calcit\.core\/Show/);
+  assert.match(html, /traits/);
+  assert.match(html, /impls/);
+  assert.match(html, /struct/);
+  assert.match(html, /:x/);
+  assert.match(html, /Number/);
 });
