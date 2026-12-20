@@ -474,6 +474,9 @@
                 div
                   {} $ :class-name style-main
                   comp-toolbar store
+                  match (:program store)
+                    (:some program) (comp-mode-banner program)
+                    (:none) (comp-empty)
                   match (:error store)
                     (:some message)
                       div
@@ -490,7 +493,8 @@
                     (:none)
                       match (:loading store)
                         (:some file-name) (comp-skeleton file-name)
-                        (:none) (comp-welcome)
+                        (:none)
+                          comp-welcome $ :remote-input store
                   match (:program store)
                     (:some program)
                       if (:prompt-open? prefs)
@@ -532,6 +536,20 @@
                   d! $ Op :palette-open
           :examples $ []
           :schema $ quote $ Fn (-> respo.schema/Component)
+        'comp-mode-banner $ %{} 'CodeEntry
+          :doc "|Subtle banner shown in Snapshot mode explaining the difference from full IR mode."
+          :code $ quote $ defcomp comp-mode-banner (program)
+            if
+              = :ir $ :format program
+              span $ {}
+              div
+                {} $ :class-name style-mode-banner
+                span $ {} (:class-name style-mode-badge-snapshot) (:inner-text "|Snapshot mode")
+                span $ {} $ :inner-text "|Source, docs, declared schemas, tests, project deps · Run"
+                span $ {} (:class-name style-mode-code) (:inner-text "|calcit calcit.cirru ir --sources-only")
+                span $ {} $ :inner-text "|for full inferred types."
+          :examples $ []
+          :schema $ quote $ Fn app.types/Program (-> respo.schema/Component)
         'comp-palette $ %{} 'CodeEntry
           :doc "|Quick open: fuzzy search over definitions. Enter opens from here, Shift+Enter adds to the right, Esc closes."
           :code $ quote $ defcomp comp-palette (program query idx)
@@ -604,6 +622,41 @@
                     <> "|↑↓ select · Enter open · Shift+Enter add to the right · Esc close"
           :examples $ []
           :schema $ quote $ Fn app.types/Program String Number (-> respo.schema/Component)
+        'comp-remote-input $ %{} 'CodeEntry
+          :doc "|Input and action button for loading a GitHub repo or raw calcit.cirru URL."
+          :code $ quote $ defcomp comp-remote-input (remote-input compact?)
+            div
+              {} $ :class-name $ if compact? style-remote-compact style-remote-form
+              input $ {}
+                :class-name $ if compact? style-remote-compact-input style-remote-input
+                :value remote-input
+                :placeholder $ if compact? "|owner/repo or raw URL" "|owner/repo, owner/repo@ref, or raw URL"
+                :on-input $ fn (e d!)
+                  fn-type $ Fn respo.schema/RespoEvent
+                    Fn Op $ -> Unit
+                    -> Unit
+                  d! $ Op :remote-input $ event-value e
+                :on-keydown $ fn (e d!)
+                  fn-type $ Fn respo.schema/RespoEvent
+                    Fn Op $ -> Unit
+                    -> Unit
+                  let
+                      info $ keyboard-info e
+                    if
+                      = (:key info) |Enter
+                      load-remote! remote-input d!
+                      , &unit
+              span $ {}
+                :class-name $ if compact? style-status-button style-secondary
+                :inner-text $ if compact? |Load "|Load URL"
+                :title "|Load calcit.cirru from GitHub repo or raw URL"
+                :on-click $ fn (e d!)
+                  fn-type $ Fn respo.schema/RespoEvent
+                    Fn Op $ -> Unit
+                    -> Unit
+                  load-remote! remote-input d!
+          :examples $ []
+          :schema $ quote $ Fn String Bool (-> respo.schema/Component) (:features :io :js-ffi :state)
         'comp-skeleton $ %{} 'CodeEntry (:doc "|Placeholder panels while a file is being read.")
           :code $ quote $ defcomp comp-skeleton (file-name)
             div
@@ -634,6 +687,7 @@
                 <> "|Open file…"
                 input $ {} (:type |file) (:accept |.cirru) (:class-name style-file-input) (:on-change on-file-change)
               comp-watch store
+              comp-remote-input (:remote-input store) true
               match (:loading store)
                 (:some file-name)
                   span
@@ -644,12 +698,26 @@
                   span $ {}
               match (:program store)
                 (:some program)
+                  span $ {}
+                    :class-name $ if
+                      = :ir $ :format program
+                      , style-mode-badge-ir style-mode-badge-snapshot
+                    :inner-text $ if
+                      = :ir $ :format program
+                      , "|IR mode" "|Snapshot mode"
+                    :title $ if
+                      = :ir $ :format program
+                      , "|Full inferred types + core/dep namespaces" "|Source, docs, declared schemas, tests, project deps"
+                (:none)
+                  span $ {}
+              match (:program store)
+                (:some program)
                   span $ {} (:class-name style-status-text)
                     :inner-text $ str (:file-name store) "| · " (:package program)
                       if
                         = :ir $ :format program
                         str "| · Calcit " $ :calcit-version program
-                        , "| · Snapshot, declared schemas only"
+                        , "| · declared schemas only"
                 (:none)
                   span $ {}
               if
@@ -774,7 +842,7 @@
           :schema $ quote $ Fn app.types/Store (-> respo.schema/Component) (:features :io :js-ffi :state)
         'comp-welcome $ %{} 'CodeEntry
           :doc "|First screen: what the viewer reads, how to produce it, and the two ways to open a file."
-          :code $ quote $ defcomp comp-welcome ()
+          :code $ quote $ defcomp comp-welcome (remote-input)
             div
               {} $ :class-name style-welcome
               div
@@ -799,9 +867,10 @@
                           -> Unit
                         watch! d!
                     span $ {}
-                comp-md-block "|Generate the file in your project, then open `js-out/program-ir.cirru`:\n\n```bash\ncalcit calcit.cirru ir --sources-only\n```\n\nA `calcit.cirru` Snapshot also opens, with declared schemas but no inferred types." $ {} $ :class-name style-welcome-md
+                comp-remote-input remote-input false
+                comp-md-block "|Generate the file in your project, then open `js-out/program-ir.cirru`:\n\n```bash\ncalcit calcit.cirru ir --sources-only\n```\n\nOr paste a GitHub repo (`owner/repo`, `owner/repo@ref`) or raw URL above to inspect its `calcit.cirru` Snapshot directly (source, docs, declared schemas, tests, project deps)." $ {} $ :class-name style-welcome-md
           :examples $ []
-          :schema $ quote $ Fn (-> respo.schema/Component) (:features :io :js-ffi :state)
+          :schema $ quote $ Fn String (-> respo.schema/Component) (:features :io :js-ffi :state)
         'style-app $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defstyle style-app
             {} $ |& $ {} (:position :fixed) (:inset 0) (:display :flex) (:background-color "|var(--bg)") (:color "|var(--text)") (:font-family "|var(--font-ui)")
@@ -860,6 +929,26 @@
         'style-main $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defstyle style-main
             {} $ |& $ {} (:flex 1) (:min-width 0) (:display :flex) (:flex-direction :column)
+          :examples $ []
+          :schema $ quote String
+        'style-mode-badge-ir $ %{} 'CodeEntry (:doc |)
+          :code $ quote $ defstyle style-mode-badge-ir
+            {} $ |& $ {} (:font-family "|var(--font-code)") (:font-size 11) (:padding "|0 6px") (:border-radius "|var(--radius-chip)") (:color "|var(--ok)") (:background-color "|var(--surface-2)") (:border "|1px solid var(--border)") (:flex-shrink 0)
+          :examples $ []
+          :schema $ quote String
+        'style-mode-badge-snapshot $ %{} 'CodeEntry (:doc |)
+          :code $ quote $ defstyle style-mode-badge-snapshot
+            {} $ |& $ {} (:font-family "|var(--font-code)") (:font-size 11) (:padding "|0 6px") (:border-radius "|var(--radius-chip)") (:color "|var(--dynamic)") (:background-color "|var(--surface)") (:border "|1px solid var(--border)") (:flex-shrink 0)
+          :examples $ []
+          :schema $ quote String
+        'style-mode-banner $ %{} 'CodeEntry (:doc |)
+          :code $ quote $ defstyle style-mode-banner
+            {} $ |& $ {} (:display :flex) (:align-items :center) (:flex-wrap :wrap) (:gap 8) (:padding "|4px 12px") (:border-bottom "|1px solid var(--border)") (:background-color "|var(--surface-2)") (:font-size 12) (:color "|var(--text-2)") (:flex-shrink 0)
+          :examples $ []
+          :schema $ quote String
+        'style-mode-code $ %{} 'CodeEntry (:doc |)
+          :code $ quote $ defstyle style-mode-code
+            {} $ |& $ {} (:font-family "|var(--font-code)") (:font-size 11) (:padding "|1px 4px") (:border-radius "|var(--radius-chip)") (:background-color "|var(--surface)") (:color "|var(--text)")
           :examples $ []
           :schema $ quote String
         'style-palette $ %{} 'CodeEntry (:doc |)
@@ -921,6 +1010,30 @@
             {}
               |& $ {} (:position :relative) (:overflow :hidden) (:height 30) (:padding "|0 14px") (:display :inline-flex) (:align-items :center) (:border-radius "|var(--radius)") (:background-color "|var(--accent)") (:color |#ffffff) (:cursor :pointer) (:transition "|filter var(--ease)")
               |&:hover $ {} $ :filter "|brightness(1.08)"
+          :examples $ []
+          :schema $ quote String
+        'style-remote-compact $ %{} 'CodeEntry (:doc |)
+          :code $ quote $ defstyle style-remote-compact
+            {} $ |& $ {} (:display :flex) (:align-items :center) (:gap 4)
+          :examples $ []
+          :schema $ quote String
+        'style-remote-compact-input $ %{} 'CodeEntry (:doc |)
+          :code $ quote $ defstyle style-remote-compact-input
+            {}
+              |& $ {} (:width 190) (:height 18) (:padding "|0 6px") (:border "|1px solid var(--border)") (:border-radius "|var(--radius-chip)") (:background-color "|var(--bg)") (:color "|var(--text)") (:font-family "|var(--font-code)") (:font-size 11) (:outline :none)
+              |&:focus $ {} $ :border-color "|var(--accent)"
+          :examples $ []
+          :schema $ quote String
+        'style-remote-form $ %{} 'CodeEntry (:doc |)
+          :code $ quote $ defstyle style-remote-form
+            {} $ |& $ {} (:display :flex) (:align-items :center) (:gap 8) (:margin-bottom 16)
+          :examples $ []
+          :schema $ quote String
+        'style-remote-input $ %{} 'CodeEntry (:doc |)
+          :code $ quote $ defstyle style-remote-input
+            {}
+              |& $ {} (:flex 1) (:min-width 0) (:height 32) (:padding "|0 10px") (:border "|1px solid var(--border)") (:border-radius "|var(--radius)") (:background-color "|var(--bg)") (:color "|var(--text)") (:font-family "|var(--font-code)") (:font-size 12) (:outline :none)
+              |&:focus $ {} $ :border-color "|var(--accent)"
           :examples $ []
           :schema $ quote String
         'style-search $ %{} 'CodeEntry (:doc |)
@@ -1049,7 +1162,7 @@
             respo-ui.css :as css
             respo-md.comp.md :refer $ comp-md-block
             app.types :refer $ Op
-            app.loader :refer $ on-file-change watch! resume-watch! stop-watch! supports-watch?
+            app.loader :refer $ on-file-change watch! resume-watch! stop-watch! supports-watch? load-remote!
             app.program :refer $ search-defs split-id
             app.comp.nav :refer $ comp-nav
             app.comp.panel :refer $ comp-panel
@@ -1939,6 +2052,34 @@
             span $ {}
           :examples $ []
           :schema $ quote $ Fn (-> respo.schema/Component)
+        'comp-meta-pills $ %{} 'CodeEntry
+          :doc "|Renders the definition layer badge and effect pills when present."
+          :code $ quote $ defcomp comp-meta-pills (info)
+            let
+                layer $ :layer info
+                features $ :features info
+              if
+                and (.none? layer) (.empty? features)
+                span $ {}
+                div
+                  {} $ :class-name style-meta-pills
+                  match layer
+                    (:some name)
+                      span $ {}
+                        :class-name $ layer-pill-class name
+                        :inner-text name
+                        :title "|Typed-core layer"
+                    (:none)
+                      span $ {}
+                  keyed->
+                    {} $ :class-name style-meta-list
+                    .map-indexed features $ fn (i feat)
+                      let
+                          label $ if (.starts-with? feat |:) feat $ str |: feat
+                        keyed-element (str i |: label)
+                          span $ {} (:class-name style-effect-pill) (:inner-text label) (:title "|Declared/inferred effect")
+          :examples $ []
+          :schema $ quote $ Fn app.types/DefInfo (-> respo.schema/Component)
         'comp-panel $ %{} 'CodeEntry
           :doc "|One definition: signature, doc, source with types, and its references in both directions."
           :code $ quote $ defcomp comp-panel (program idx id changed? inline-types? active? collapsed?)
@@ -1986,7 +2127,9 @@
                       :class-name $ str-spaced style-panel (if changed? style-panel-changed |) (if active? style-panel-active |)
                       :style $ {} $ :width (panel-width info)
                     comp-panel-header idx id (:head info) changed?
+                    comp-meta-pills info
                     comp-signature info
+                    comp-type-meta program info $ inc idx
                     if
                       .empty? $ :doc info
                       comp-empty
@@ -2090,6 +2233,71 @@
                           :source test
           :examples $ []
           :schema $ quote $ Fn CodeCtx (List TestInfo) (-> respo.schema/Element)
+        'comp-type-meta $ %{} 'CodeEntry
+          :doc "|Compact section showing implemented traits, trait implementors, and nominal shape when present."
+          :code $ quote $ defcomp comp-type-meta (program info next-idx)
+            let
+                traits $ :traits info
+                implementors $ :implementors info
+                shape $ :shape info
+              if
+                and (.empty? traits) (.empty? implementors) (.none? shape)
+                span $ {}
+                div
+                  {} $ :class-name style-type-meta
+                  if (.empty? traits)
+                    span $ {}
+                    div
+                      {} $ :class-name style-sig-row
+                      span $ {} (:class-name style-sig-label) (:inner-text |traits)
+                      keyed->
+                        {} $ :class-name style-meta-list
+                        .map-indexed traits $ fn (i name)
+                          keyed-element (str i |: name) (render-meta-ref program next-idx name)
+                  if (.empty? implementors)
+                    span $ {}
+                    div
+                      {} $ :class-name style-sig-row
+                      span $ {} (:class-name style-sig-label) (:inner-text |impls)
+                      keyed->
+                        {} $ :class-name style-meta-list
+                        .map-indexed implementors $ fn (i name)
+                          keyed-element (str i |: name) (render-meta-ref program next-idx name)
+                  match shape
+                    (:none)
+                      span $ {}
+                    (:some shape-info)
+                      div
+                        {} $ :class-name style-sig-row
+                        span $ {} (:class-name style-sig-label)
+                          :inner-text $ :kind shape-info
+                        keyed->
+                          {} $ :class-name style-shape-items
+                          .map-indexed (:items shape-info)
+                            fn (i item)
+                              keyed-element
+                                str i |: $ :name item
+                                div
+                                  {} $ :class-name style-shape-item
+                                  span $ {} (:class-name style-shape-name)
+                                    :inner-text $ :name item
+                                  if
+                                    .empty? $ :detail item
+                                    span $ {}
+                                    span $ {} (:class-name style-shape-detail)
+                                      :inner-text $ :detail item
+          :examples $ []
+          :schema $ quote $ Fn app.types/Program app.types/DefInfo Number (-> respo.schema/Component)
+        'layer-pill-class $ %{} 'CodeEntry (:doc |)
+          :code $ quote $ defn layer-pill-class (layer)
+            cond
+                = layer |static-core
+                , style-layer-static
+              (= layer |js-ffi-boundary) style-layer-ffi
+              (= layer |dynamic-boundary) style-layer-dynamic
+              true style-meta-pill
+          :examples $ []
+          :schema $ quote $ Fn String (-> String)
         'panel-width $ %{} 'CodeEntry
           :doc "|Panel width in pixels from the longest line of the formatted source: 640 by default, narrower only for clearly short code, wider up to 880 for long lines."
           :code $ quote $ defn panel-width (info)
@@ -2112,6 +2320,21 @@
                 true $ .round estimate
           :examples $ []
           :schema $ quote $ Fn app.types/DefInfo (-> Number)
+        'render-meta-ref $ %{} 'CodeEntry (:doc |)
+          :code $ quote $ defn render-meta-ref (program next-idx name)
+            match (lookup-def program name)
+              (:some _)
+                span $ {} (:class-name style-meta-link) (:inner-text name)
+                  :title $ str "|Open " name
+                  :on-click $ fn (e d!)
+                    fn-type $ Fn respo.schema/RespoEvent
+                      Fn Op $ -> Unit
+                      -> Unit
+                    d! $ Op :open next-idx name
+              (:none)
+                span $ {} (:class-name style-meta-pill) (:inner-text name)
+          :examples $ []
+          :schema $ quote $ Fn app.types/Program Number String (-> respo.schema/Element)
         'style-badge $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defstyle style-badge
             {} $ |& $ {} (:font-size 11) (:padding "|0 6px") (:margin-left 8) (:border-radius "|var(--radius-chip)") (:color "|var(--text-2)") (:background-color "|var(--surface-2)") (:font-family "|var(--font-code)") (:flex-shrink 0)
@@ -2139,6 +2362,11 @@
             {} $ |& $ {} (:color "|var(--text-2)") (:font-size 13) (:margin "|4px 0 8px")
           :examples $ []
           :schema $ quote String
+        'style-effect-pill $ %{} 'CodeEntry (:doc |)
+          :code $ quote $ defstyle style-effect-pill
+            {} $ |& $ {} (:font-family "|var(--font-code)") (:font-size 11) (:line-height |18px) (:padding "|0 6px") (:border-radius "|var(--radius-chip)") (:color "|var(--type)") (:background-color "|var(--surface-2)") (:border "|1px solid var(--border)")
+          :examples $ []
+          :schema $ quote String
         'style-error $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defstyle style-error
             {} $ |& $ {} (:color "|var(--danger)") (:font-size 12) (:white-space :pre-wrap) (:margin "|4px 0")
@@ -2147,6 +2375,47 @@
         'style-header $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defstyle style-header
             {} $ |& $ {} (:display :flex) (:align-items :center) (:gap 4) (:position :sticky) (:top 0) (:background-color "|var(--surface)") (:padding "|10px 0 8px") (:z-index 2)
+          :examples $ []
+          :schema $ quote String
+        'style-layer-dynamic $ %{} 'CodeEntry (:doc |)
+          :code $ quote $ defstyle style-layer-dynamic
+            {} $ |& $ {} (:font-family "|var(--font-code)") (:font-size 11) (:line-height |18px) (:padding "|0 6px") (:border-radius "|var(--radius-chip)") (:color "|var(--dynamic)")
+              :background-color "|color-mix(in srgb, var(--dynamic) 10%, transparent)"
+              :border "|1px solid color-mix(in srgb, var(--dynamic) 35%, transparent)"
+          :examples $ []
+          :schema $ quote String
+        'style-layer-ffi $ %{} 'CodeEntry (:doc |)
+          :code $ quote $ defstyle style-layer-ffi
+            {} $ |& $ {} (:font-family "|var(--font-code)") (:font-size 11) (:line-height |18px) (:padding "|0 6px") (:border-radius "|var(--radius-chip)") (:color "|var(--accent)") (:background-color "|var(--accent-soft)")
+              :border "|1px solid color-mix(in srgb, var(--accent) 35%, transparent)"
+          :examples $ []
+          :schema $ quote String
+        'style-layer-static $ %{} 'CodeEntry (:doc |)
+          :code $ quote $ defstyle style-layer-static
+            {} $ |& $ {} (:font-family "|var(--font-code)") (:font-size 11) (:line-height |18px) (:padding "|0 6px") (:border-radius "|var(--radius-chip)") (:color "|var(--ok)") (:background-color "|color-mix(in srgb, var(--ok) 10%, transparent)")
+              :border "|1px solid color-mix(in srgb, var(--ok) 35%, transparent)"
+          :examples $ []
+          :schema $ quote String
+        'style-meta-link $ %{} 'CodeEntry (:doc |)
+          :code $ quote $ defstyle style-meta-link
+            {}
+              |& $ {} (:font-family "|var(--font-code)") (:font-size 11) (:line-height |18px) (:padding "|0 6px") (:border-radius "|var(--radius-chip)") (:color "|var(--accent)") (:background-color "|var(--accent-soft)") (:border "|1px solid transparent") (:cursor :pointer)
+              |&:hover $ {} $ :border-color "|var(--accent)"
+          :examples $ []
+          :schema $ quote String
+        'style-meta-list $ %{} 'CodeEntry (:doc |)
+          :code $ quote $ defstyle style-meta-list
+            {} $ |& $ {} (:display :flex) (:flex-wrap :wrap) (:gap 4) (:flex 1) (:min-width 0)
+          :examples $ []
+          :schema $ quote String
+        'style-meta-pill $ %{} 'CodeEntry (:doc |)
+          :code $ quote $ defstyle style-meta-pill
+            {} $ |& $ {} (:font-family "|var(--font-code)") (:font-size 11) (:line-height |18px) (:padding "|0 6px") (:border-radius "|var(--radius-chip)") (:color "|var(--text-2)") (:background-color "|var(--surface-2)") (:border "|1px solid var(--border)")
+          :examples $ []
+          :schema $ quote String
+        'style-meta-pills $ %{} 'CodeEntry (:doc |)
+          :code $ quote $ defstyle style-meta-pills
+            {} $ |& $ {} (:display :flex) (:flex-wrap :wrap) (:align-items :center) (:gap 6) (:margin "|0 0 8px")
           :examples $ []
           :schema $ quote String
         'style-none $ %{} 'CodeEntry (:doc |)
@@ -2202,6 +2471,26 @@
         'style-section-title $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defstyle style-section-title
             {} $ |& $ {} (:font-size 11) (:color "|var(--text-3)") (:margin "|16px 0 4px") (:text-transform :uppercase) (:letter-spacing |0.06em) (:font-weight 600)
+          :examples $ []
+          :schema $ quote String
+        'style-shape-detail $ %{} 'CodeEntry (:doc |)
+          :code $ quote $ defstyle style-shape-detail
+            {} $ |& $ {} (:color "|var(--type)")
+          :examples $ []
+          :schema $ quote String
+        'style-shape-item $ %{} 'CodeEntry (:doc |)
+          :code $ quote $ defstyle style-shape-item
+            {} $ |& $ {} (:display :flex) (:align-items :baseline) (:gap 6) (:line-height |18px) (:overflow-wrap :anywhere)
+          :examples $ []
+          :schema $ quote String
+        'style-shape-items $ %{} 'CodeEntry (:doc |)
+          :code $ quote $ defstyle style-shape-items
+            {} $ |& $ {} (:display :flex) (:flex-direction :column) (:gap 2) (:flex 1) (:min-width 0)
+          :examples $ []
+          :schema $ quote String
+        'style-shape-name $ %{} 'CodeEntry (:doc |)
+          :code $ quote $ defstyle style-shape-name
+            {} $ |& $ {} (:color "|var(--text)")
           :examples $ []
           :schema $ quote String
         'style-sig $ %{} 'CodeEntry (:doc |)
@@ -2272,6 +2561,11 @@
         'style-title-ns $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defstyle style-title-ns
             {} $ |& $ {} (:font-size 12) (:color "|var(--text-2)")
+          :examples $ []
+          :schema $ quote String
+        'style-type-meta $ %{} 'CodeEntry (:doc |)
+          :code $ quote $ defstyle style-type-meta
+            {} $ |& $ {} (:margin "|0 0 10px") (:padding "|6px 8px") (:border "|1px solid var(--border)") (:border-radius "|var(--radius)") (:background-color "|var(--bg)") (:font-family "|var(--font-code)") (:font-size 12) (:display :flex) (:flex-direction :column) (:gap 6)
           :examples $ []
           :schema $ quote String
       :ns $ %{} 'NsEntry (:doc "|A definition panel in the panel stack.")
@@ -2445,6 +2739,47 @@
             Fn Op (-> Unit) (:features :io :state)
             -> Unit
             :features :io :js-ffi :state
+        'load-from-query! $ %{} 'CodeEntry
+          :doc "|Loads a program from ?repo= or ?url= query parameters when present; returns true if triggered."
+          :code $ quote $ defn load-from-query! (d!)
+            let
+                read-fn $ js-cast read_url_query $ Fn (-> String) (:features :js-ffi)
+                spec $ read-fn
+              if (.empty? spec) false $ do
+                d! $ Op :remote-input spec
+                load-remote! spec d!
+                , true
+          :examples $ []
+          :schema $ quote $ Fn
+            Fn Op (-> Unit) (:features :io :js-ffi :state)
+            -> Bool
+            :features :io :js-ffi :state
+        'load-remote! $ %{} 'CodeEntry
+          :doc "|Fetches a remote GitHub repo or raw URL into the viewer with main/master 404 fallback."
+          :code $ quote $ defn load-remote! (spec d!)
+            let
+                trimmed $ .trim spec
+              match (normalize-remote-urls trimmed)
+                (:err message)
+                  d! $ Op :error message
+                (:ok urls)
+                  let
+                      f $ js-cast fetch_candidates $ Fn String
+                        Fn String String (-> Unit) (:features :io :js-ffi :state)
+                        Fn String (-> Unit) (:features :io :js-ffi :state)
+                        -> Unit
+                        :features :io :js-ffi
+                    d! $ Op :loading trimmed
+                    f (.join-string urls &newline)
+                      fn (text _url) (load-text! text trimmed d!)
+                      fn (message)
+                        d! $ Op :error message
+            , &unit
+          :examples $ []
+          :schema $ quote $ Fn String
+            Fn Op (-> Unit) (:features :io :js-ffi :state)
+            -> Unit
+            :features :io :js-ffi :state
         'load-text! $ %{} 'CodeEntry
           :doc "|Parses file text into a Program and dispatches it; keeps small files for the next visit."
           :code $ quote $ defn load-text! (text file-name d!)
@@ -2590,11 +2925,12 @@
         :code $ quote $ ns app.loader
           :require
             app.types :refer $ Op
-            app.program :refer $ try-parse-program
+            app.program :refer $ try-parse-program normalize-remote-urls
             js-ffi.browser :as browser
             js-ffi.shared :as shared
             js-ffi.contract :refer $ expect-string expect-bool
             |../src/file-watch.mjs :refer $ pick_and_watch resume_watch stop_watch stored_name supports_watch
+            |../src/remote-load.mjs :refer $ fetch_candidates read_url_query
     'app.main $ %{} 'FileEntry
       :defs $ {}
         '*store $ %{} 'CodeEntry (:doc |)
@@ -2636,7 +2972,7 @@
               if config/dev? (calcit.js/load-console-formatter!) &unit
               restore-prefs!
               render-app!
-              restore-cached! dispatch!
+              if (load-from-query! dispatch!) &unit $ restore-cached! dispatch!
               check-resumable! dispatch!
               listen-fn on-key!
               tooltips-fn
@@ -2742,7 +3078,7 @@
             app.comp.container :refer $ comp-container
             app.updater :as updater
             app.types :refer $ Op
-            app.loader :refer $ restore-cached! check-resumable!
+            app.loader :refer $ restore-cached! check-resumable! load-from-query!
             |../src/dom-helpers.mjs :refer $ reveal_panel listen_keys focus_later install_tooltips
             |../src/sunburst.mjs :refer $ install_sunburst
             app.config :as config
@@ -3073,6 +3409,110 @@
                 char-from-code $ + code 32
           :examples $ []
           :schema $ quote $ Fn String (-> String)
+        'normalize-remote-urls $ %{} 'CodeEntry
+          :doc "|Normalizes owner/repo, owner/repo@ref, GitHub URLs, or raw URLs into candidate raw fetch URLs."
+          :code $ quote $ defn normalize-remote-urls (raw)
+            let
+                trimmed $ .trim raw
+              cond
+                  .empty? trimmed
+                  Result :err "|Enter a GitHub repo (owner/repo) or a raw URL."
+                (or (.starts-with? trimmed |https://github.com/) (.starts-with? trimmed |http://github.com/))
+                  let
+                      prefix-len $ if (.starts-with? trimmed |https://github.com/) 19 18
+                      cleaned $ strip-query-hash $ .slice trimmed prefix-len None
+                      segs $ .filter (.split cleaned |/)
+                        fn (s)
+                          not $ .empty? s
+                    if
+                      < (.len segs) 2
+                      Result :err "|Expected a GitHub repository URL with owner and repo."
+                      let
+                          owner $ .unwrap $ .get segs 0
+                          repo $ strip-suffix
+                            .unwrap $ .get segs 1
+                            , |.git
+                          base $ str |https://raw.githubusercontent.com/ owner |/ repo |/
+                          kind $ .unwrap-or (.get segs 2) |
+                        cond
+                            = (.len segs) 2
+                            Result :ok $ [] (str base |main/calcit.cirru) (str base |master/calcit.cirru)
+                          (and (= kind |tree) (>= (.len segs) 4))
+                            let
+                                tail $ .join-string (.slice segs 3 None) |/
+                                path $ if (.ends-with? tail |.cirru) tail $ str tail |/calcit.cirru
+                              Result :ok $ [] $ str base path
+                          (and (= kind |blob) (>= (.len segs) 5))
+                            let
+                                tail $ .join-string (.slice segs 3 None) |/
+                              Result :ok $ [] $ str base tail
+                          true $ Result :err "|Unsupported GitHub URL; use a repo, tree, blob, or raw URL."
+                (or (.starts-with? trimmed |https://) (.starts-with? trimmed |http://))
+                  Result :ok $ [] trimmed
+                true $ let
+                    segs $ .split trimmed |/
+                  if
+                    or
+                      not= (.len segs) 2
+                      .includes? trimmed "| "
+                    Result :err "|Expected owner/repo, owner/repo@ref, or an https:// URL."
+                    let
+                        owner $ .unwrap $ .get segs 0
+                        repo-part $ .unwrap $ .get segs 1
+                      if
+                        or (.empty? owner) (.empty? repo-part)
+                        Result :err "|Expected owner/repo, owner/repo@ref, or an https:// URL."
+                        match (.find-index repo-part |@)
+                          (:some idx)
+                            let
+                                repo $ strip-suffix
+                                  .slice repo-part 0 $ Some idx
+                                  , |.git
+                                git-ref $ .slice repo-part (inc idx) None
+                              if
+                                or (.empty? repo) (.empty? git-ref)
+                                Result :err "|Expected owner/repo@ref with a non-empty ref."
+                                Result :ok $ [] $ str |https://raw.githubusercontent.com/ owner |/ repo |/ git-ref |/calcit.cirru
+                          (:none)
+                            let
+                                repo $ strip-suffix repo-part |.git
+                              if (.empty? repo) (Result :err "|Expected owner/repo with a non-empty repo name.")
+                                Result :ok $ [] (str |https://raw.githubusercontent.com/ owner |/ repo |/main/calcit.cirru) (str |https://raw.githubusercontent.com/ owner |/ repo |/master/calcit.cirru)
+          :examples $ []
+          :schema $ quote $ Fn String
+            -> $ Result (List String) String
+          :tests $ []
+            %{} 'TestEntry (:name |shorthand-default-branches)
+              :code $ quote $ assert= (normalize-remote-urls |calcit-lang/calcit-viewer)
+                Result :ok $ [] |https://raw.githubusercontent.com/calcit-lang/calcit-viewer/main/calcit.cirru |https://raw.githubusercontent.com/calcit-lang/calcit-viewer/master/calcit.cirru
+            %{} 'TestEntry (:name |shorthand-with-ref)
+              :code $ quote $ assert= (normalize-remote-urls |Respo/respo.calcit@0.20.21)
+                Result :ok $ [] |https://raw.githubusercontent.com/Respo/respo.calcit/0.20.21/calcit.cirru
+            %{} 'TestEntry (:name |github-repo-tree-blob-urls)
+              :code $ quote $ do
+                assert= (normalize-remote-urls |https://github.com/calcit-lang/calcit-viewer/)
+                  Result :ok $ [] |https://raw.githubusercontent.com/calcit-lang/calcit-viewer/main/calcit.cirru |https://raw.githubusercontent.com/calcit-lang/calcit-viewer/master/calcit.cirru
+                assert=
+                  normalize-remote-urls |https://github.com/Respo/respo.calcit/tree/0.20.21
+                  Result :ok $ [] |https://raw.githubusercontent.com/Respo/respo.calcit/0.20.21/calcit.cirru
+                assert=
+                  normalize-remote-urls |https://github.com/calcit-lang/calcit-viewer/blob/main/scripts/fixtures/contract-app.cirru
+                  Result :ok $ [] |https://raw.githubusercontent.com/calcit-lang/calcit-viewer/main/scripts/fixtures/contract-app.cirru
+            %{} 'TestEntry (:name |direct-raw-and-invalid)
+              :code $ quote $ do
+                assert=
+                  normalize-remote-urls |https://raw.githubusercontent.com/calcit-lang/calcit-viewer/main/calcit.cirru
+                  Result :ok $ [] |https://raw.githubusercontent.com/calcit-lang/calcit-viewer/main/calcit.cirru
+                assert=
+                  match (normalize-remote-urls "|  ")
+                    (:err _) true
+                    (:ok _) false
+                  , true
+                assert=
+                  match (normalize-remote-urls |not-a-repo)
+                    (:err _) true
+                    (:ok _) false
+                  , true
         'ns-imports $ %{} 'CodeEntry
           :doc "|Reads `:require` rules of an `ns` form into referred names and namespace aliases."
           :code $ quote $ defn ns-imports (ns-tree)
@@ -3237,9 +3677,21 @@
                       edn-name-text $ .get pair 1
               DefInfo :id (def-id ns-name def-name) :ns ns-name :name def-name :doc (read-string d :doc) :head (read-string d :head) :kind
                 edn-name-text $ read-field d :kind
-                , :source source :schema (read-option-string d :schema) :type (read-option-string d :type) :deps deps :types types :hash (read-string d :hash) :error (read-option-string d :error) :size (source-size source) :tests $ parse-tests $ read-field d :tests
+                , :source source :schema (read-option-string d :schema) :type (read-option-string d :type) :deps deps :types types :hash (read-string d :hash) :error (read-option-string d :error) :size (source-size source) :tests
+                  parse-tests $ read-field d :tests
+                  , :layer (read-option-string d :layer) :features (read-string-list d :features) :traits (read-string-list d :traits) :implementors (read-string-list d :implementors) :shape $ parse-shape $ read-field d :shape
           :examples $ []
           :schema $ quote $ Fn String String RawEdn (-> DefInfo)
+          :tests $ [] $ %{} 'TestEntry (:name |typed-core-metadata)
+            :code $ quote $ let
+                raw $ parse-edn "|{} (:doc |Demo) (:head |defstruct) (:kind :struct) (:layer :static-core) (:features $ [] :io :state) (:traits $ [] |calcit.core/Show) (:implementors $ [] |app.main/Point) (:shape $ {} (:kind :struct) (:fields $ [] ([] :x |Number))) (:source $ quote $ defstruct Point $ :x Number)"
+                info $ parse-ir-def |app.main |Point raw
+              assert= (:layer info) (Some |static-core)
+              assert= (:features info) ([] |io |state)
+              assert= (:traits info) ([] |calcit.core/Show)
+              assert= (:implementors info) ([] |app.main/Point)
+              assert= (:shape info)
+                Some $ ShapeInfo :kind |struct :items $ [] (ShapeItem :name |:x :detail |Number)
         'parse-program $ %{} 'CodeEntry
           :doc "|Reads either a `calcit ir` artifact or a `calcit.cirru` Snapshot."
           :code $ quote $ defn parse-program (text)
@@ -3248,6 +3700,152 @@
               (:err msg) (raise msg)
           :examples $ []
           :schema $ quote $ Fn String (-> Program)
+        'parse-shape $ %{} 'CodeEntry
+          :doc "|Parses optional :shape metadata for structs, enums, unions, and traits."
+          :code $ quote $ defn parse-shape (raw)
+            match raw
+              (:none) None
+              (:some v)
+                match v
+                  (:map m)
+                    let
+                        explicit-kind $ read-option-string v :kind
+                        from-key $ fn (field default-kind)
+                          fn-type $ Fn Tag String $ -> (Option ShapeInfo)
+                          match (read-field v field)
+                            (:some sub)
+                              let
+                                  items $ parse-shape-items sub
+                                if (.empty? items) None $ Some $ ShapeInfo :kind (.unwrap-or explicit-kind default-kind) :items items
+                            (:none) None
+                      match (from-key :fields |struct)
+                        (:some info) (Some info)
+                        (:none)
+                          match (from-key :variants |enum)
+                            (:some info) (Some info)
+                            (:none)
+                              match (from-key :members |union)
+                                (:some info) (Some info)
+                                (:none)
+                                  match (from-key :methods |trait)
+                                    (:some info) (Some info)
+                                    (:none)
+                                      let
+                                          ks $ .sort
+                                            .filter
+                                              .to-list $ .keys m
+                                              fn (k) (not= k |kind)
+                                            fn (a b) (&compare a b)
+                                          items $ .map ks $ fn (k)
+                                            ShapeItem :name k :detail $ raw-edn-text $ .unwrap (.get m k)
+                                        if
+                                          and (.empty? items) (.none? explicit-kind)
+                                          , None $ Some $ ShapeInfo :kind (.unwrap-or explicit-kind |shape) :items items
+                  (:list xs)
+                    let
+                        items $ parse-shape-items v
+                      if (.empty? items) None $ Some $ ShapeInfo :kind |shape :items items
+                  (:quote node)
+                    Some $ ShapeInfo :kind |shape :items $ []
+                      ShapeItem :name (quote-text node) :detail |
+                  (:str s)
+                    if (.empty? s) None $ Some $ ShapeInfo :kind |shape :items
+                      [] $ ShapeItem :name s :detail |
+                  (:tag s)
+                    if (.empty? s) None $ Some $ ShapeInfo :kind |shape :items
+                      [] $ ShapeItem :name s :detail |
+                  (:sym s)
+                    if (.empty? s) None $ Some $ ShapeInfo :kind |shape :items
+                      [] $ ShapeItem :name s :detail |
+                  _ None
+          :examples $ []
+          :schema $ quote $ Fn (Option RawEdn)
+            -> $ Option ShapeInfo
+          :tests $ [] $ %{} 'TestEntry (:name |struct-enum-trait-shapes)
+            :code $ quote $ do
+              assert=
+                parse-shape $ Some $ parse-edn "|{} (:kind :struct) (:fields $ [] ([] :x |Number) ([] :y |Number))"
+                Some $ ShapeInfo :kind |struct :items $ [] (ShapeItem :name |:x :detail |Number) (ShapeItem :name |:y :detail |Number)
+              assert=
+                parse-shape $ Some $ parse-edn "|{} (:variants $ [] ({} (:name :ok) (:payload |T)) ({} (:name :err) (:payload |E)))"
+                Some $ ShapeInfo :kind |enum :items $ [] (ShapeItem :name |ok :detail |T) (ShapeItem :name |err :detail |E)
+              assert=
+                parse-shape $ Some $ parse-edn "|{} (:methods $ {} (|.show |Fn))"
+                Some $ ShapeInfo :kind |trait :items $ [] (ShapeItem :name |.show :detail |Fn)
+              assert= (parse-shape None) None
+        'parse-shape-item $ %{} 'CodeEntry (:doc |)
+          :code $ quote $ defn parse-shape-item (item)
+            match item
+              (:list xs)
+                let
+                    name $ match (.get xs 0)
+                      (:some first) (raw-edn-text first)
+                      (:none) |
+                    detail $ if
+                      > (.len xs) 1
+                      .join-string
+                        .map (.slice xs 1 None) raw-edn-text
+                        , "|, "
+                      , |
+                  ShapeItem :name name :detail detail
+              (:map _)
+                let
+                    name $ let
+                        n1 $ read-string item :name
+                      if
+                        not $ .empty? n1
+                        , n1 $ let
+                            n2 $ read-string item :tag
+                          if
+                            not $ .empty? n2
+                            , n2 $ let
+                                n3 $ read-string item :field
+                              if
+                                not $ .empty? n3
+                                , n3 $ read-string item :method
+                    detail $ match (read-field item :type)
+                      (:some v) (raw-edn-text v)
+                      (:none)
+                        match (read-field item :signature)
+                          (:some v) (raw-edn-text v)
+                          (:none)
+                            match (read-field item :schema)
+                              (:some v) (raw-edn-text v)
+                              (:none)
+                                match (read-field item :payload)
+                                  (:some v) (raw-edn-text v)
+                                  (:none)
+                                    match (read-field item :types)
+                                      (:some v) (raw-edn-text v)
+                                      (:none) |
+                  ShapeItem :name name :detail detail
+              _ $ ShapeItem :name (raw-edn-text item) :detail |
+          :examples $ []
+          :schema $ quote $ Fn RawEdn (-> ShapeItem)
+        'parse-shape-items $ %{} 'CodeEntry (:doc |)
+          :code $ quote $ defn parse-shape-items (value)
+            match value
+              (:list xs)
+                .filter (.map xs parse-shape-item)
+                  fn (item)
+                    not $ .empty? $ :name item
+              (:set xs)
+                .filter (.map xs parse-shape-item)
+                  fn (item)
+                    not $ .empty? $ :name item
+              (:map m)
+                let
+                    ks $ .sort
+                      .to-list $ .keys m
+                      fn (a b) (&compare a b)
+                  .map ks $ fn (k)
+                    let
+                        v $ .unwrap $ .get m k
+                      ShapeItem :name k :detail $ raw-edn-text v
+              _ $ []
+          :examples $ []
+          :schema $ quote $ Fn RawEdn
+            -> $ List ShapeItem
         'parse-snapshot $ %{} 'CodeEntry
           :doc "|Reads a `calcit.cirru` Snapshot. Types are only the declared schemas; dependencies are resolved from symbols."
           :code $ quote $ defn parse-snapshot (data)
@@ -3285,7 +3883,9 @@
                   (:some raw)
                     Some $ quote-text $ edn-quote raw
                   (:none) None
-                , :type None :deps ([]) :types ({}) :hash | :error None :size (source-size code) :tests $ parse-tests $ read-field entry :tests
+                , :type None :deps ([]) :types ({}) :hash | :error None :size (source-size code) :tests
+                  parse-tests $ read-field entry :tests
+                  , :layer None :features ([]) :traits ([]) :implementors ([]) :shape None
           :examples $ []
           :schema $ quote $ Fn String String RawEdn (-> DefInfo)
         'parse-snapshot-ns $ %{} 'CodeEntry (:doc "|One `FileEntry` of a Snapshot.")
@@ -3333,6 +3933,24 @@
                 .trim $ format-cirru $ [] code
           :examples $ []
           :schema $ quote $ Fn CirruNode (-> String)
+        'raw-edn-text $ %{} 'CodeEntry
+          :doc "|Formats a RawEdn value as concise inline text for shape metadata."
+          :code $ quote $ defn raw-edn-text (value)
+            match value
+              (:str s) s
+              (:tag s) (str |: s)
+              (:sym s) s
+              (:num n) (str n)
+              (:bool b) (if b |true |false)
+              (:nil) |nil
+              (:quote node) (quote-text node)
+              (:list xs)
+                .join-string (.map xs raw-edn-text) "|, "
+              (:set xs)
+                .join-string (.map xs raw-edn-text) "|, "
+              (:map _) |{...}
+          :examples $ []
+          :schema $ quote $ Fn RawEdn (-> String)
         'read-field $ %{} 'CodeEntry
           :doc "|Reads a field of a Snapshot record or a plain map; nil when missing."
           :code $ quote $ defn read-field (value field)
@@ -3383,6 +4001,25 @@
             .unwrap-or (read-option-string value field) |
           :examples $ []
           :schema $ quote $ Fn RawEdn Tag (-> String)
+        'read-string-list $ %{} 'CodeEntry
+          :doc "|Reads an optional list or set of strings/tags/symbols, defaulting to empty."
+          :code $ quote $ defn read-string-list (value field)
+            match (read-field value field)
+              (:some v)
+                let
+                    items $ match v
+                      (:list xs) xs
+                      (:set xs) xs
+                      _ $ []
+                  .filter
+                    .map items $ fn (item)
+                      edn-name-text $ Some item
+                    fn (s)
+                      not $ .empty? s
+              (:none) ([])
+          :examples $ []
+          :schema $ quote $ Fn RawEdn Tag
+            -> $ List String
         'resolve-leaf $ %{} 'CodeEntry
           :doc "|Resolves a symbol leaf inside `ns-info` to a definition id: qualified names, `:as` aliases, `:refer` names, same-namespace definitions, then calcit.core."
           :code $ quote $ defn resolve-leaf (namespaces ns-info leaf)
@@ -3530,6 +4167,26 @@
             :code $ quote $ do
               assert= ([] |app.main |/) (split-id |app.main//)
               assert= ([] |respo.core |div) (split-id |respo.core/div)
+        'strip-query-hash $ %{} 'CodeEntry (:doc |)
+          :code $ quote $ defn strip-query-hash (s)
+            let
+                no-hash $ match (.find-index s |#)
+                  (:some idx)
+                    .slice s 0 $ Some idx
+                  (:none) s
+              match (.find-index no-hash |?)
+                (:some idx)
+                  .slice no-hash 0 $ Some idx
+                (:none) no-hash
+          :examples $ []
+          :schema $ quote $ Fn String (-> String)
+        'strip-suffix $ %{} 'CodeEntry (:doc |)
+          :code $ quote $ defn strip-suffix (s suffix)
+            if (.ends-with? s suffix)
+              .slice s 0 $ Some $ - (.len s) (.len suffix)
+              , s
+          :examples $ []
+          :schema $ quote $ Fn String String (-> String)
         'subsequence? $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defn subsequence? (needle hay)
             if (.empty? needle) true $ match
@@ -3584,7 +4241,7 @@
       :ns $ %{} 'NsEntry
         :doc "|Reads `calcit ir` artifacts and Snapshots into the viewer's Program data."
         :code $ quote $ ns app.program
-          :require $ app.types :refer $ Program NsInfo DefInfo EntryInfo TestInfo
+          :require $ app.types :refer $ Program NsInfo DefInfo EntryInfo TestInfo ShapeItem ShapeInfo
     'app.prompt $ %{} 'FileEntry
       :defs $ {}
         'compose-prompt $ %{} 'CodeEntry
@@ -3701,6 +4358,11 @@
             :error $ Option String
             :size Number
             :tests $ List app.types/TestInfo
+            :layer $ Option String
+            :features $ List String
+            :traits $ List String
+            :implementors $ List String
+            :shape $ Option app.types/ShapeInfo
           :examples $ []
           :schema $ quote StructDef
         'EntryInfo $ %{} 'CodeEntry
@@ -3740,6 +4402,7 @@
             :sun-mode Tag
             :toggle-side String
             :resumable String
+            :remote-input String
           :examples $ []
           :schema $ quote EnumDef
         'Prefs $ %{} 'CodeEntry (:doc "|View preferences kept in localStorage.")
@@ -3761,6 +4424,17 @@
             :namespaces $ Map String app.types/NsInfo
             :users $ Map String $ List String
             :entries $ List app.types/EntryInfo
+          :examples $ []
+          :schema $ quote StructDef
+        'ShapeInfo $ %{} 'CodeEntry
+          :doc "|Structured shape metadata for a struct, enum, union, or trait."
+          :code $ quote $ defstruct ShapeInfo (:kind String)
+            :items $ List app.types/ShapeItem
+          :examples $ []
+          :schema $ quote StructDef
+        'ShapeItem $ %{} 'CodeEntry
+          :doc "|One field, variant, member, or method in a nominal type or trait shape."
+          :code $ quote $ defstruct ShapeItem (:name String) (:detail String)
           :examples $ []
           :schema $ quote StructDef
         'Store $ %{} 'CodeEntry
@@ -3788,6 +4462,7 @@
             :tree-root $ Option String
             :sun-mode Tag
             :side-toggled $ Set String
+            :remote-input String
           :examples $ []
           :schema $ quote StructDef
         'TestInfo $ %{} 'CodeEntry (:doc "|A test attached to a definition.")
@@ -3969,6 +4644,7 @@
                 if
                   .some? $ :watching store
                   , store $ assoc store :resumable $ Some file-name
+              (:remote-input text) (assoc store :remote-input text)
           :examples $ []
           :schema $ quote $ Fn Store Op (-> Store)
           :tests $ []
@@ -4048,7 +4724,9 @@
             -> $ Set String
         'store $ %{} 'CodeEntry (:doc "|Initial store.")
           :code $ quote $ def store
-            Store :program None :error None :file-name | :loaded-at 0 :changed (#{}) :watching None :resumable None :expanded (#{}) :zoom None :copied-at 0 :ns-toggled (#{}) :history ([]) :future ([]) :active 0 :collapsed (#{}) :palette None :palette-idx 0 :loading None :tree-root None :sun-mode :calls :side-toggled (#{}) :prefs $ Prefs :stack ([]) :filter | :show-libs? false :inline-types? false :view :code :prompt-open? false :prompt-draft | :prompt-source? true :nav-hidden? false
+            Store :program None :error None :file-name | :loaded-at 0 :changed (#{}) :watching None :resumable None :expanded (#{}) :zoom None :copied-at 0 :ns-toggled (#{}) :history ([]) :future ([]) :active 0 :collapsed (#{}) :palette None :palette-idx 0 :loading None :tree-root None :sun-mode :calls :side-toggled (#{}) :prefs
+              Prefs :stack ([]) :filter | :show-libs? false :inline-types? false :view :code :prompt-open? false :prompt-draft | :prompt-source? true :nav-hidden? false
+              , :remote-input |
           :examples $ []
           :schema $ quote Store
         'update-prefs $ %{} 'CodeEntry (:doc "|Applies `f` to the view preferences.")
