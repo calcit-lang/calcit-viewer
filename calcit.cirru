@@ -2240,6 +2240,7 @@
                 traits $ :traits info
                 implementors $ :implementors info
                 shape $ :shape info
+                ns-name $ :ns info
               if
                 and (.empty? traits) (.empty? implementors) (.none? shape)
                 span $ {}
@@ -2253,7 +2254,7 @@
                       keyed->
                         {} $ :class-name style-meta-list
                         .map-indexed traits $ fn (i name)
-                          keyed-element (str i |: name) (render-meta-ref program next-idx name)
+                          keyed-element (str i |: name) (render-meta-ref program ns-name next-idx name)
                   if (.empty? implementors)
                     span $ {}
                     div
@@ -2262,7 +2263,7 @@
                       keyed->
                         {} $ :class-name style-meta-list
                         .map-indexed implementors $ fn (i name)
-                          keyed-element (str i |: name) (render-meta-ref program next-idx name)
+                          keyed-element (str i |: name) (render-meta-ref program ns-name next-idx name)
                   match shape
                     (:none)
                       span $ {}
@@ -2279,13 +2280,15 @@
                                 str i |: $ :name item
                                 div
                                   {} $ :class-name style-shape-item
-                                  span $ {} (:class-name style-shape-name)
-                                    :inner-text $ :name item
+                                  if
+                                    = (:kind shape-info) |union
+                                    render-shape-text program ns-name next-idx (:name item) style-shape-name
+                                    span $ {} (:class-name style-shape-name)
+                                      :inner-text $ :name item
                                   if
                                     .empty? $ :detail item
                                     span $ {}
-                                    span $ {} (:class-name style-shape-detail)
-                                      :inner-text $ :detail item
+                                    render-shape-text program ns-name next-idx (:detail item) style-shape-detail
           :examples $ []
           :schema $ quote $ Fn app.types/Program app.types/DefInfo Number (-> respo.schema/Component)
         'layer-pill-class $ %{} 'CodeEntry (:doc |)
@@ -2321,20 +2324,47 @@
           :examples $ []
           :schema $ quote $ Fn app.types/DefInfo (-> Number)
         'render-meta-ref $ %{} 'CodeEntry (:doc |)
-          :code $ quote $ defn render-meta-ref (program next-idx name)
-            match (lookup-def program name)
-              (:some _)
+          :code $ quote $ defn render-meta-ref (program ns-name next-idx name)
+            match (resolve-type-ref program ns-name name)
+              (:some target)
                 span $ {} (:class-name style-meta-link) (:inner-text name)
-                  :title $ str "|Open " name
+                  :title $ str "|Open " target
                   :on-click $ fn (e d!)
                     fn-type $ Fn respo.schema/RespoEvent
                       Fn Op $ -> Unit
                       -> Unit
-                    d! $ Op :open next-idx name
+                    d! $ Op :open next-idx target
               (:none)
                 span $ {} (:class-name style-meta-pill) (:inner-text name)
           :examples $ []
-          :schema $ quote $ Fn app.types/Program Number String (-> respo.schema/Element)
+          :schema $ quote $ Fn app.types/Program String Number String (-> respo.schema/Element)
+        'render-shape-text $ %{} 'CodeEntry (:doc |)
+          :code $ quote $ defn render-shape-text (program ns-name next-idx text class-name)
+            let
+                segments $ shape-detail-segments program ns-name text
+                has-link? $ .any? segments $ fn (seg)
+                  .some? $ :target seg
+              if has-link?
+                create-keyed-element :span
+                  {} $ :class-name class-name
+                  .map-indexed segments $ fn (i seg)
+                    keyed-element
+                      str i |: $ :text seg
+                      match (:target seg)
+                        (:some target)
+                          span $ {} (:class-name style-shape-link)
+                            :inner-text $ :text seg
+                            :title $ str "|Open " target
+                            :on-click $ fn (e d!)
+                              fn-type $ Fn respo.schema/RespoEvent
+                                Fn Op $ -> Unit
+                                -> Unit
+                              d! $ Op :open next-idx target
+                        (:none)
+                          span $ {} $ :inner-text (:text seg)
+                span $ {} (:class-name class-name) (:inner-text text)
+          :examples $ []
+          :schema $ quote $ Fn app.types/Program String Number String String (-> respo.schema/Element)
         'style-badge $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defstyle style-badge
             {} $ |& $ {} (:font-size 11) (:padding "|0 6px") (:margin-left 8) (:border-radius "|var(--radius-chip)") (:color "|var(--text-2)") (:background-color "|var(--surface-2)") (:font-family "|var(--font-code)") (:flex-shrink 0)
@@ -2488,6 +2518,13 @@
             {} $ |& $ {} (:display :flex) (:flex-direction :column) (:gap 2) (:flex 1) (:min-width 0)
           :examples $ []
           :schema $ quote String
+        'style-shape-link $ %{} 'CodeEntry (:doc |)
+          :code $ quote $ defstyle style-shape-link
+            {}
+              |& $ {} (:color "|var(--accent)") (:cursor :pointer) (:text-decoration :underline) (:text-decoration-color "|var(--accent-soft)") (:text-underline-offset |2px)
+              |&:hover $ {} $ :text-decoration-color "|var(--accent)"
+          :examples $ []
+          :schema $ quote String
         'style-shape-name $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defstyle style-shape-name
             {} $ |& $ {} (:color "|var(--text)")
@@ -2571,11 +2608,11 @@
       :ns $ %{} 'NsEntry (:doc "|A definition panel in the panel stack.")
         :code $ quote $ ns app.comp.panel
           :require
-            respo.core :refer $ defcomp div span <> keyed-> keyed-element
+            respo.core :refer $ defcomp div span <> keyed-> keyed-element create-keyed-element
             respo.css :refer $ defstyle
             respo-md.comp.md :refer $ comp-md-block
             app.types :refer $ Op CodeCtx TestInfo
-            app.program :refer $ lookup-def split-id ns-imports code->tree
+            app.program :refer $ lookup-def split-id ns-imports code->tree resolve-type-ref shape-detail-segments
             app.comp.code :refer $ comp-code
     'app.comp.prompt $ %{} 'FileEntry
       :defs $ {}
@@ -4048,6 +4085,39 @@
                 main-ns $ .unwrap $ get namespaces |app.main
               assert= (Some |app.main/double) (resolve-leaf namespaces main-ns |double)
               assert= None $ resolve-leaf namespaces main-ns |unknown
+        'resolve-type-ref $ %{} 'CodeEntry
+          :doc "|Resolves a nominal type or trait name from metadata or a type expression to a known ns/def id."
+          :code $ quote $ defn resolve-type-ref (program ns-name token)
+            if
+              or (.empty? token) (= token |->) (= token |$) (= token |&) (.starts-with? token |:)
+              , None $ match (lookup-def program token)
+                (:some _) (Some token)
+                (:none)
+                  match
+                    .get (:namespaces program) ns-name
+                    (:some ns-info)
+                      resolve-leaf (:namespaces program) ns-info token
+                    (:none)
+                      let
+                          core-id $ def-id |calcit.core token
+                        if
+                          .some? $ lookup-def program core-id
+                          Some core-id
+                          , None
+          :examples $ []
+          :schema $ quote $ Fn Program String String
+            -> $ Option String
+          :tests $ [] $ %{} 'TestEntry (:name |nominal-and-trait-targets)
+            :code $ quote $ let
+                p $ parse-program "|{} (:sources $ {} (|app.main $ {} (:origin :project) (:ns-code $ quote $ ns app.main) (:defs $ {} (|Point $ {} (:head |defstruct) (:source $ quote $ defstruct Point (:x Number))) (|Coord $ {} (:head |defstruct) (:source $ quote $ defstruct Coord (:x Number))))) (|calcit.core $ {} (:origin :core) (:ns-code $ quote $ ns calcit.core) (:defs $ {} (|Show $ {} (:head |deftrait) (:source $ quote $ deftrait Show)) (|Option $ {} (:head |defenum) (:source $ quote $ defenum Option (:none))) (|-> $ {} (:head |defmacro) (:source $ quote $ defmacro -> (x) x)))))"
+              assert= (resolve-type-ref p |app.main |calcit.core/Show) (Some |calcit.core/Show)
+              assert= (resolve-type-ref p |app.main |app.main/Coord) (Some |app.main/Coord)
+              assert= (resolve-type-ref p |app.main |Point) (Some |app.main/Point)
+              assert= (resolve-type-ref p |app.main |Option) (Some |calcit.core/Option)
+              assert= (resolve-type-ref p |app.main |Number) None
+              assert= (resolve-type-ref p |app.main |->) None
+              assert= (resolve-type-ref p |app.main |:generics) None
+              assert= (resolve-type-ref p |app.main |Missing) None
         'resolve-with $ %{} 'CodeEntry
           :doc "|Like `resolve-leaf` with the namespace imports already read."
           :code $ quote $ defn resolve-with (namespaces imports ns-info leaf)
@@ -4126,6 +4196,60 @@
               assert= ([] |app.main/double) (search-defs program |dbl 10)
               assert= ([] |app.main/main! |app.main/double) (search-defs program |main 10)
               assert= 2 $ .len $ search-defs program | 10
+        'shape-detail-segments $ %{} 'CodeEntry
+          :doc "|Splits a shape type detail string into plain text and clickable nominal type link segments."
+          :code $ quote $ defn shape-detail-segments (program ns-name detail)
+            let
+                n $ .len detail
+                push-plain $ fn (segs buf)
+                  fn-type $ Fn (List TypeSegment) String $ -> (List TypeSegment)
+                  if (.empty? buf) segs $ .append segs $ TypeSegment :text buf :target None
+              loop
+                  i 0
+                  segs $ []
+                  plain |
+                  tok |
+                if (>= i n)
+                  if (.empty? tok) (push-plain segs plain)
+                    match (resolve-type-ref program ns-name tok)
+                      (:some target)
+                        .append (push-plain segs plain)
+                          TypeSegment :text tok :target $ Some target
+                      (:none)
+                        push-plain segs $ str plain tok
+                  let
+                      ch $ .slice detail i $ Some (inc i)
+                    if (type-delim? ch)
+                      if (.empty? tok)
+                        recur (inc i) segs (str plain ch) |
+                        match (resolve-type-ref program ns-name tok)
+                          (:some target)
+                            recur (inc i)
+                              .append (push-plain segs plain)
+                                TypeSegment :text tok :target $ Some target
+                              , ch |
+                          (:none)
+                            recur (inc i) segs (str plain tok ch) |
+                      recur (inc i) segs plain $ str tok ch
+          :examples $ []
+          :schema $ quote $ Fn Program String String
+            -> $ List TypeSegment
+          :tests $ [] $ %{} 'TestEntry (:name |segments-with-nominal-links)
+            :code $ quote $ let
+                p $ parse-program "|{} (:sources $ {} (|app.main $ {} (:origin :project) (:ns-code $ quote $ ns app.main) (:defs $ {} (|Point $ {} (:head |defstruct) (:source $ quote $ defstruct Point (:x Number))) (|Coord $ {} (:head |defstruct) (:source $ quote $ defstruct Coord (:x Number))))) (|calcit.core $ {} (:origin :core) (:ns-code $ quote $ ns calcit.core) (:defs $ {} (|Option $ {} (:head |defenum) (:source $ quote $ defenum Option (:none))) (|-> $ {} (:head |defmacro) (:source $ quote $ defmacro -> (x) x)))))"
+              assert= (shape-detail-segments p |app.main |Number)
+                [] $ TypeSegment :text |Number :target None
+              assert= (shape-detail-segments p |app.main "|List app.main/Coord")
+                [] (TypeSegment :text "|List " :target None)
+                  TypeSegment :text |app.main/Coord :target $ Some |app.main/Coord
+              assert= (shape-detail-segments p |app.main "|Fn app.main/Coord (Option Point) $ -> Number")
+                [] (TypeSegment :text "|Fn " :target None)
+                  TypeSegment :text |app.main/Coord :target $ Some |app.main/Coord
+                  TypeSegment :text "| (" :target None
+                  TypeSegment :text |Option :target $ Some |calcit.core/Option
+                  TypeSegment :text "| " :target None
+                  TypeSegment :text |Point :target $ Some |app.main/Point
+                  TypeSegment :text "|) $ -> Number" :target None
         'sorted-values $ %{} 'CodeEntry (:doc "|Values of a map ordered by key.")
           :code $ quote $ defn sorted-values (m)
             -> m .keys .to-list
@@ -4239,6 +4363,11 @@
           :examples $ []
           :schema $ quote $ Fn String
             -> $ Result Program String
+        'type-delim? $ %{} 'CodeEntry (:doc |)
+          :code $ quote $ defn type-delim? (ch)
+            or (= ch "| ") (= ch |,) (= ch "|(") (= ch "|)") (= ch |[) (= ch |]) (= ch |{) (= ch |}) (= ch &tab) (= ch &newline)
+          :examples $ []
+          :schema $ quote $ Fn String (-> Bool)
         'update-section $ %{} 'CodeEntry
           :doc "|Sets one entry of a named section in the imports map."
           :code $ quote $ defn update-section (acc section k v)
@@ -4253,7 +4382,7 @@
       :ns $ %{} 'NsEntry
         :doc "|Reads `calcit ir` artifacts and Snapshots into the viewer's Program data."
         :code $ quote $ ns app.program
-          :require $ app.types :refer $ Program NsInfo DefInfo EntryInfo TestInfo ShapeItem ShapeInfo
+          :require $ app.types :refer $ Program NsInfo DefInfo EntryInfo TestInfo ShapeItem ShapeInfo TypeSegment
     'app.prompt $ %{} 'FileEntry
       :defs $ {}
         'compose-prompt $ %{} 'CodeEntry
@@ -4479,6 +4608,12 @@
           :schema $ quote StructDef
         'TestInfo $ %{} 'CodeEntry (:doc "|A test attached to a definition.")
           :code $ quote $ defstruct TestInfo (:name String) (:source CirruNode)
+          :examples $ []
+          :schema $ quote StructDef
+        'TypeSegment $ %{} 'CodeEntry
+          :doc "|One text segment in a rendered type expression, optionally linking to a definition id."
+          :code $ quote $ defstruct TypeSegment (:text String)
+            :target $ Option String
           :examples $ []
           :schema $ quote StructDef
         'ViewTab $ %{} 'CodeEntry (:doc |)

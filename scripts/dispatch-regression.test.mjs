@@ -9,11 +9,12 @@ import { cache_key, on_file_change, load_text_$x_, load_remote_$x_ } from '../js
 import { comp_container, comp_welcome } from '../js-out/app.comp.container.mjs';
 import { with_memo_frame } from '../js-out/respo.memo.mjs';
 import { comp_nav_def } from '../js-out/app.comp.nav.mjs';
+import { comp_type_meta } from '../js-out/app.comp.panel.mjs';
 import { component_$q_, component_tree, render_node_value } from '../js-out/respo.util.detect.mjs';
 import { make_string } from '../js-out/respo.render.html.mjs';
 import { event__GT_edn } from '../js-out/respo.util.format.mjs';
 
-const t = clt.init_tags(['click', 'event', 'children', 'node', 'some', 'none', 'error', 'program', 'prefs', 'stack', 'file-name', 'namespaces', 'defs', 'types', 'loading', 'focus', 'restore']);
+const t = clt.init_tags(['click', 'event', 'children', 'node', 'some', 'none', 'error', 'program', 'prefs', 'stack', 'file-name', 'namespaces', 'defs', 'types', 'loading', 'focus', 'restore', 'attrs', 'inner-text', 'title']);
 const map = clt._$n__$M_;
 const field = (v, k) => clt.option_$o_unwrap(clt.get(v, k));
 const toArray = xs => { const out = []; for (let i = 0; i < clt.count(xs); i++) out.push(clt.option_$o_unwrap(clt.get(xs, i))); return out; };
@@ -187,6 +188,33 @@ test('remote GitHub loader falls back from main to master on 404', async () => {
   }
 });
 
+function findByText(node, text) {
+  if (component_$q_(node)) return findByText(clt.option_$o_unwrap(component_tree(node)), text);
+  const attrs = clt.get(node, t.attrs);
+  if (clt._$n_enum_$o_nth(attrs, 0) === t.some) {
+    for (const kv of toArray(clt.option_$o_unwrap(attrs))) {
+      const k = clt.option_$o_unwrap(clt.get(kv, 0));
+      const v = clt.option_$o_unwrap(clt.get(kv, 1));
+      if (k === t['inner-text'] && v === text) return node;
+    }
+  }
+  const children = clt.get(node, t.children);
+  if (clt._$n_enum_$o_nth(children, 0) === t.some) {
+    for (const pair of toArray(clt.option_$o_unwrap(children))) {
+      const nodeVal = clt.get(pair, t.node);
+      let rawChild = clt._$n_enum_$o_nth(nodeVal, 0) === t.some
+        ? clt.option_$o_unwrap(nodeVal)
+        : clt.option_$o_unwrap(clt.get(pair, 1));
+      if (clt._$n_enum_$o_nth(rawChild, 0) === t.none) continue;
+      if (clt._$n_enum_$o_nth(rawChild, 0) === t.some) rawChild = clt.option_$o_unwrap(rawChild);
+      const child = render_node_value(rawChild);
+      const found = findByText(child, text);
+      if (found) return found;
+    }
+  }
+  return null;
+}
+
 test('typed-core metadata pills and traits/implementors/shape render in panel', () => {
   const typedIr = `{} (:configs $ {} (:init-fn |app.main/Point)) (:meta $ {} (:calcit-version |0.69.8) (:package |app) (:schema-version 1)) (:sources $ {} (|app.main $ {} (:origin :project) (:ns-doc |) (:ns-code $ quote $ ns app.main) (:defs $ {} (|Point $ {} (:doc "|2D point") (:hash |md5:1) (:head |defstruct) (:kind :struct) (:layer :static-core) (:features $ [] :io :state) (:traits $ [] |calcit.core/Show) (:implementors $ [] |app.main/Point) (:shape $ {} (:kind :struct) (:fields $ [] ([] :x |Number) ([] :y |Number))) (:deps $ []) (:source $ quote $ defstruct Point (:x Number) (:y Number)) (:types $ [])))))`;
   const run = collect(store);
@@ -201,4 +229,57 @@ test('typed-core metadata pills and traits/implementors/shape render in panel', 
   assert.match(html, /struct/);
   assert.match(html, /:x/);
   assert.match(html, /Number/);
+});
+
+test('clicking traits, implementors, and nominal shape references navigates in the panel stack', () => {
+  const navIr = `{} (:configs $ {} (:init-fn |app.main/Point)) (:meta $ {} (:calcit-version |0.70.1) (:package |app) (:schema-version 1)) (:sources $ {} (|app.main $ {} (:origin :project) (:ns-doc |) (:ns-code $ quote $ ns app.main) (:defs $ {} (|Coord $ {} (:doc |) (:hash |md5:c) (:head |defstruct) (:kind :lazy-value) (:layer :static-core) (:shape $ {} (:kind :struct) (:fields $ [] ({} (:name |v) (:type |Number)))) (:deps $ []) (:source $ quote $ defstruct Coord (:v Number)) (:types $ [])) (|Point $ {} (:doc |) (:hash |md5:p) (:head |defstruct) (:kind :lazy-value) (:layer :static-core) (:traits $ [] |calcit.core/Show |UnknownTrait) (:shape $ {} (:kind :struct) (:fields $ [] ({} (:name |coords) (:type "|List app.main/Coord")) ({} (:name |label) (:type |String)))) (:deps $ []) (:source $ quote $ defstruct Point (:coords (List app.main/Coord)) (:label String)) (:types $ [])) (|ShapeEnum $ {} (:doc |) (:hash |md5:e) (:head |defenum) (:kind :lazy-value) (:layer :static-core) (:shape $ {} (:kind :enum) (:variants $ [] ({} (:tag :at) (:payload $ [] |app.main/Point |Number)))) (:deps $ []) (:source $ quote $ defenum ShapeEnum (:at app.main/Point Number)) (:types $ [])) (|GeomUnion $ {} (:doc |) (:hash |md5:u) (:head |defunion) (:kind :lazy-value) (:layer :static-core) (:shape $ {} (:kind :union) (:members $ [] |app.main/Point |String)) (:deps $ []) (:source $ quote $ defunion GeomUnion app.main/Point String) (:types $ [])))) (|calcit.core $ {} (:origin :core) (:ns-doc |) (:ns-code $ quote $ ns calcit.core) (:defs $ {} (|Show $ {} (:doc |) (:hash |md5:s) (:head |deftrait) (:kind :lazy-value) (:layer :static-core) (:implementors $ [] |app.main/Point |List) (:shape $ {} (:kind :trait) (:methods $ [] ({} (:name |show) (:type "|Fn Self $ -> String")))) (:deps $ []) (:source $ quote $ deftrait Show (.show (Fn Self $ -> String))) (:types $ [])))))`;
+  const run = collect(store);
+  load_text_$x_(navIr, 'program-ir.cirru', run.d);
+  const program = clt.option_$o_unwrap(field(run.get(), t.program));
+
+  // 1. Clicking a trait link on Point opens calcit.core/Show; unresolved trait stays non-clickable.
+  const pointMeta = comp_type_meta(program, clt.option_$o_unwrap(lookup_def(program, 'app.main/Point')), 1);
+  const showNode = findByText(pointMeta, 'calcit.core/Show');
+  assert.ok(showNode, 'expected calcit.core/Show trait node');
+  const showClick = handler(showNode, t.click);
+  assert.equal(typeof showClick, 'function');
+  showClick(null, run.d);
+  assert.deepEqual(toArray(field(field(run.get(), t.prefs), t.stack)), ['app.main/Point', 'calcit.core/Show']);
+
+  const unknownTraitNode = findByText(pointMeta, 'UnknownTrait');
+  assert.ok(unknownTraitNode);
+  assert.equal(handler(unknownTraitNode, t.click), null);
+
+  // 2. Clicking a nominal struct field type (`app.main/Coord` inside `List app.main/Coord`) opens app.main/Coord.
+  const coordNode = findByText(pointMeta, 'app.main/Coord');
+  assert.ok(coordNode, 'expected app.main/Coord shape link');
+  handler(coordNode, t.click)(null, run.d);
+  assert.deepEqual(toArray(field(field(run.get(), t.prefs), t.stack)), ['app.main/Point', 'app.main/Coord']);
+  assert.equal(handler(findByText(pointMeta, 'List '), t.click), null);
+  assert.equal(handler(findByText(pointMeta, 'String'), t.click), null);
+
+  // 3. Clicking an implementor link on Show opens app.main/Point; builtin List is non-clickable.
+  run.d(clt._PCT__$o__$o_(Op, t.focus, 'calcit.core/Show'));
+  const showMeta = comp_type_meta(program, clt.option_$o_unwrap(lookup_def(program, 'calcit.core/Show')), 1);
+  const implNode = findByText(showMeta, 'app.main/Point');
+  assert.ok(implNode, 'expected app.main/Point implementor node');
+  handler(implNode, t.click)(null, run.d);
+  assert.deepEqual(toArray(field(field(run.get(), t.prefs), t.stack)), ['calcit.core/Show', 'app.main/Point']);
+  assert.equal(handler(findByText(showMeta, 'List'), t.click), null);
+
+  // 4. Clicking a nominal enum variant payload type opens app.main/Point.
+  run.d(clt._PCT__$o__$o_(Op, t.focus, 'app.main/ShapeEnum'));
+  const enumMeta = comp_type_meta(program, clt.option_$o_unwrap(lookup_def(program, 'app.main/ShapeEnum')), 1);
+  const payloadPoint = findByText(enumMeta, 'app.main/Point');
+  assert.ok(payloadPoint, 'expected app.main/Point enum payload link');
+  handler(payloadPoint, t.click)(null, run.d);
+  assert.deepEqual(toArray(field(field(run.get(), t.prefs), t.stack)), ['app.main/ShapeEnum', 'app.main/Point']);
+
+  // 5. Clicking a nominal union member opens app.main/Point.
+  run.d(clt._PCT__$o__$o_(Op, t.focus, 'app.main/GeomUnion'));
+  const unionMeta = comp_type_meta(program, clt.option_$o_unwrap(lookup_def(program, 'app.main/GeomUnion')), 1);
+  const unionPoint = findByText(unionMeta, 'app.main/Point');
+  assert.ok(unionPoint, 'expected app.main/Point union member link');
+  handler(unionPoint, t.click)(null, run.d);
+  assert.deepEqual(toArray(field(field(run.get(), t.prefs), t.stack)), ['app.main/GeomUnion', 'app.main/Point']);
 });
