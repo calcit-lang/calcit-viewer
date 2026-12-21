@@ -9,7 +9,7 @@ import { cache_key, on_file_change, load_text_$x_, load_remote_$x_ } from '../js
 import { comp_container, comp_welcome } from '../js-out/app.comp.container.mjs';
 import { with_memo_frame } from '../js-out/respo.memo.mjs';
 import { comp_nav_def } from '../js-out/app.comp.nav.mjs';
-import { comp_type_meta } from '../js-out/app.comp.panel.mjs';
+import { comp_type_meta, comp_call_relations } from '../js-out/app.comp.panel.mjs';
 import { component_$q_, component_tree, render_node_value } from '../js-out/respo.util.detect.mjs';
 import { make_string } from '../js-out/respo.render.html.mjs';
 import { event__GT_edn } from '../js-out/respo.util.format.mjs';
@@ -282,4 +282,80 @@ test('clicking traits, implementors, and nominal shape references navigates in t
   assert.ok(unionPoint, 'expected app.main/Point union member link');
   handler(unionPoint, t.click)(null, run.d);
   assert.deepEqual(toArray(field(field(run.get(), t.prefs), t.stack)), ['app.main/GeomUnion', 'app.main/Point']);
+});
+
+function findByTitle(node, title) {
+  if (component_$q_(node)) return findByTitle(clt.option_$o_unwrap(component_tree(node)), title);
+  const attrs = clt.get(node, t.attrs);
+  if (clt._$n_enum_$o_nth(attrs, 0) === t.some) {
+    for (const kv of toArray(clt.option_$o_unwrap(attrs))) {
+      const k = clt.option_$o_unwrap(clt.get(kv, 0));
+      const v = clt.option_$o_unwrap(clt.get(kv, 1));
+      if (k === t.title && v === title) return node;
+    }
+  }
+  const children = clt.get(node, t.children);
+  if (clt._$n_enum_$o_nth(children, 0) === t.some) {
+    for (const pair of toArray(clt.option_$o_unwrap(children))) {
+      const nodeVal = clt.get(pair, t.node);
+      let rawChild = clt._$n_enum_$o_nth(nodeVal, 0) === t.some
+        ? clt.option_$o_unwrap(nodeVal)
+        : clt.option_$o_unwrap(clt.get(pair, 1));
+      if (clt._$n_enum_$o_nth(rawChild, 0) === t.none) continue;
+      if (clt._$n_enum_$o_nth(rawChild, 0) === t.some) rawChild = clt.option_$o_unwrap(rawChild);
+      const child = render_node_value(rawChild);
+      const found = findByTitle(child, title);
+      if (found) return found;
+    }
+  }
+  return null;
+}
+
+test('Calls, Callers, and Referenced By sections render when present, navigate on click, and stay hidden for legacy IR', () => {
+  const callGraphIr = `{} (:configs $ {} (:init-fn |app.main/worker)) (:meta $ {} (:calcit-version |0.71.1) (:package |app) (:schema-version 1)) (:sources $ {} (|app.main $ {} (:origin :project) (:ns-doc |) (:ns-code $ quote $ ns app.main) (:defs $ {} (|helper $ {} (:doc |) (:hash |md5:h) (:head |defn) (:kind :fn) (:deps $ []) (:callers $ [] |app.main/worker) (:referenced-by $ [] |app.main/worker) (:source $ quote $ defn helper (x) x) (:types $ [])) (|worker $ {} (:doc |) (:hash |md5:w) (:head |defn) (:kind :fn) (:deps $ [] |app.main/helper) (:calls $ [] |app.main/helper |missing.ns/ghost) (:callers $ [] |app.main/main!) (:referenced-by $ [] |app.main/main! |app.main/ref-only) (:source $ quote $ defn worker (x) (helper x)) (:types $ [])) (|main! $ {} (:doc |) (:hash |md5:m) (:head |defn) (:kind :fn) (:deps $ [] |app.main/worker) (:calls $ [] |app.main/worker) (:source $ quote $ defn main! () (worker 1)) (:types $ [])) (|ref-only $ {} (:doc |) (:hash |md5:r) (:head |def) (:kind :value) (:deps $ [] |app.main/worker) (:source $ quote $ def ref-only worker) (:types $ [])))))`;
+  const run = collect(store);
+  load_text_$x_(callGraphIr, 'program-ir.cirru', run.d);
+  const program = clt.option_$o_unwrap(field(run.get(), t.program));
+
+  // 1. Rendered panel shows Calls (2), Callers (1), and Referenced By (2).
+  const html = with_memo_frame(() => make_string(comp_container(run.get())));
+  assert.match(html, /Calls \(2\)/);
+  assert.match(html, /Callers \(1\)/);
+  assert.match(html, /Referenced By \(2\)/);
+
+  // 2. Clicking Calls / Callers / Referenced By cards navigates in the panel stack; missing target is a no-op.
+  const workerRel = comp_call_relations(program, clt.option_$o_unwrap(lookup_def(program, 'app.main/worker')), 1);
+  const helperCard = findByTitle(workerRel, 'app.main/helper');
+  assert.ok(helperCard, 'expected app.main/helper card in Calls');
+  handler(helperCard, t.click)(null, run.d);
+  assert.deepEqual(toArray(field(field(run.get(), t.prefs), t.stack)), ['app.main/worker', 'app.main/helper']);
+
+  const callerCard = findByTitle(workerRel, 'app.main/main!');
+  assert.ok(callerCard, 'expected app.main/main! card in Callers');
+  handler(callerCard, t.click)(null, run.d);
+  assert.deepEqual(toArray(field(field(run.get(), t.prefs), t.stack)), ['app.main/worker', 'app.main/main!']);
+
+  const refOnlyCard = findByTitle(workerRel, 'app.main/ref-only');
+  assert.ok(refOnlyCard, 'expected app.main/ref-only card in Referenced By');
+  handler(refOnlyCard, t.click)(null, run.d);
+  assert.deepEqual(toArray(field(field(run.get(), t.prefs), t.stack)), ['app.main/worker', 'app.main/ref-only']);
+
+  const ghostCard = findByTitle(workerRel, 'missing.ns/ghost');
+  assert.ok(ghostCard, 'expected missing.ns/ghost card in Calls');
+  handler(ghostCard, t.click)(null, run.d);
+  assert.deepEqual(toArray(field(field(run.get(), t.prefs), t.stack)), ['app.main/worker', 'app.main/ref-only']);
+
+  // 3. Partial metadata renders only non-empty sections (main! has :calls only, no :callers / :referenced-by).
+  const mainHtml = with_memo_frame(() => make_string(comp_call_relations(program, clt.option_$o_unwrap(lookup_def(program, 'app.main/main!')), 1)));
+  assert.match(mainHtml, /Calls \(1\)/);
+  assert.doesNotMatch(mainHtml, /Callers \(/);
+  assert.doesNotMatch(mainHtml, /Referenced By \(/);
+
+  // 4. Legacy IR without :calls/:callers/:referenced-by omits all three sections.
+  const legacyRun = collect(store);
+  load_text_$x_(sample_ir, 'program-ir.cirru', legacyRun.d);
+  const legacyHtml = with_memo_frame(() => make_string(comp_container(legacyRun.get())));
+  assert.doesNotMatch(legacyHtml, /Calls \(/);
+  assert.doesNotMatch(legacyHtml, /Callers \(/);
+  assert.doesNotMatch(legacyHtml, /Referenced By \(/);
 });

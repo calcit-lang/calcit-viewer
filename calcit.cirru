@@ -2016,6 +2016,22 @@
             app.comp.graph :refer $ call-children
     'app.comp.panel $ %{} 'FileEntry
       :defs $ {}
+        'comp-call-relations $ %{} 'CodeEntry
+          :doc "|Compact sections showing Calls, Callers, and Referenced By links when present in IR metadata."
+          :code $ quote $ defcomp comp-call-relations (program info next-idx)
+            let
+                calls $ :calls info
+                callers $ :callers info
+                referenced-by $ :referenced-by info
+              if
+                and (.empty? calls) (.empty? callers) (.empty? referenced-by)
+                span $ {}
+                div ({})
+                  if (.empty? calls) (comp-empty) (comp-def-list program |Calls calls next-idx)
+                  if (.empty? callers) (comp-empty) (comp-def-list program |Callers callers next-idx)
+                  if (.empty? referenced-by) (comp-empty) (comp-def-list program "|Referenced By" referenced-by next-idx)
+          :examples $ []
+          :schema $ quote $ Fn app.types/Program app.types/DefInfo Number (-> respo.schema/Component)
         'comp-def-list $ %{} 'CodeEntry
           :doc "|Definitions as two-line cards: the namespace small and muted above, the name below; ids missing from the program are not clickable."
           :code $ quote $ defcomp comp-def-list (program title ids next-idx)
@@ -2144,6 +2160,7 @@
                         span $ {}
                     comp-code ctx $ :source info
                     comp-tests ctx $ :tests info
+                    comp-call-relations program info $ inc idx
                     comp-def-list program |Uses (:deps info) (inc idx)
                     comp-def-list program "|Used by" users $ inc idx
           :examples $ []
@@ -3726,21 +3743,33 @@
                       edn-name-text $ .get pair 1
               DefInfo :id (def-id ns-name def-name) :ns ns-name :name def-name :doc (read-string d :doc) :head (read-string d :head) :kind
                 edn-name-text $ read-field d :kind
-                , :source source :schema (read-option-string d :schema) :type (read-option-string d :type) :deps deps :types types :hash (read-string d :hash) :error (read-option-string d :error) :size (source-size source) :tests
+                , :source source :schema (read-option-string d :schema) :type (read-option-string d :type) :deps deps :calls (read-string-list d :calls) :callers (read-string-list d :callers) :referenced-by (read-string-list d :referenced-by) :types types :hash (read-string d :hash) :error (read-option-string d :error) :size (source-size source) :tests
                   parse-tests $ read-field d :tests
                   , :layer (read-option-string d :layer) :features (read-string-list d :features) :traits (read-string-list d :traits) :implementors (read-string-list d :implementors) :shape $ parse-shape $ read-field d :shape
           :examples $ []
           :schema $ quote $ Fn String String RawEdn (-> DefInfo)
-          :tests $ [] $ %{} 'TestEntry (:name |typed-core-metadata)
-            :code $ quote $ let
-                raw $ parse-edn "|{} (:doc |Demo) (:head |defstruct) (:kind :struct) (:layer :static-core) (:features $ [] :io :state) (:traits $ [] |calcit.core/Show) (:implementors $ [] |app.main/Point) (:shape $ {} (:kind :struct) (:fields $ [] ([] :x |Number))) (:source $ quote $ defstruct Point $ :x Number)"
-                info $ parse-ir-def |app.main |Point raw
-              assert= (:layer info) (Some |static-core)
-              assert= (:features info) ([] |io |state)
-              assert= (:traits info) ([] |calcit.core/Show)
-              assert= (:implementors info) ([] |app.main/Point)
-              assert= (:shape info)
-                Some $ ShapeInfo :kind |struct :items $ [] (ShapeItem :name |:x :detail |Number)
+          :tests $ []
+            %{} 'TestEntry (:name |typed-core-metadata)
+              :code $ quote $ let
+                  raw $ parse-edn "|{} (:doc |Demo) (:head |defstruct) (:kind :struct) (:layer :static-core) (:features $ [] :io :state) (:traits $ [] |calcit.core/Show) (:implementors $ [] |app.main/Point) (:shape $ {} (:kind :struct) (:fields $ [] ([] :x |Number))) (:source $ quote $ defstruct Point $ :x Number)"
+                  info $ parse-ir-def |app.main |Point raw
+                assert= (:layer info) (Some |static-core)
+                assert= (:features info) ([] |io |state)
+                assert= (:traits info) ([] |calcit.core/Show)
+                assert= (:implementors info) ([] |app.main/Point)
+                assert= (:shape info)
+                  Some $ ShapeInfo :kind |struct :items $ [] (ShapeItem :name |:x :detail |Number)
+            %{} 'TestEntry (:name |call-graph-and-reverse-refs)
+              :code $ quote $ let
+                  raw $ parse-edn "|{} (:head |defn) (:kind :fn) (:deps $ [] |app.main/helper |app.main/Config) (:calls $ [] |app.main/helper) (:callers $ [] |app.main/main!) (:referenced-by $ [] |app.main/main! |app.main/bench!) (:source $ quote $ defn run () (helper))"
+                  info $ parse-ir-def |app.main |run raw
+                  legacy $ parse-ir-def |app.main |legacy $ parse-edn "|{} (:head |defn) (:kind :fn) (:deps $ [] |app.main/helper) (:source $ quote $ defn legacy () (helper))"
+                assert= (:calls info) ([] |app.main/helper)
+                assert= (:callers info) ([] |app.main/main!)
+                assert= (:referenced-by info) ([] |app.main/main! |app.main/bench!)
+                assert= (:calls legacy) ([])
+                assert= (:callers legacy) ([])
+                assert= (:referenced-by legacy) ([])
         'parse-program $ %{} 'CodeEntry
           :doc "|Reads either a `calcit ir` artifact or a `calcit.cirru` Snapshot."
           :code $ quote $ defn parse-program (text)
@@ -3932,7 +3961,7 @@
                   (:some raw)
                     Some $ quote-text $ edn-quote raw
                   (:none) None
-                , :type None :deps ([]) :types ({}) :hash | :error None :size (source-size code) :tests
+                , :type None :deps ([]) :calls ([]) :callers ([]) :referenced-by ([]) :types ({}) :hash | :error None :size (source-size code) :tests
                   parse-tests $ read-field entry :tests
                   , :layer None :features ([]) :traits ([]) :implementors ([]) :shape None
           :examples $ []
@@ -4494,6 +4523,9 @@
             :schema $ Option String
             :type $ Option String
             :deps $ List String
+            :calls $ List String
+            :callers $ List String
+            :referenced-by $ List String
             :types $ Map String String
             :hash String
             :error $ Option String
