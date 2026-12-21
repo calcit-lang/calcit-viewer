@@ -5,7 +5,7 @@ import * as clt from '../js-out/calcit.core.mjs';
 import { store, updater } from '../js-out/app.updater.mjs';
 import { Op, parse_prefs } from '../js-out/app.types.mjs';
 import { parse_program, lookup_def, sample_ir } from '../js-out/app.program.mjs';
-import { on_file_change, load_text_$x_, load_remote_$x_ } from '../js-out/app.loader.mjs';
+import { cache_key, on_file_change, load_text_$x_, load_remote_$x_ } from '../js-out/app.loader.mjs';
 import { comp_container, comp_welcome } from '../js-out/app.comp.container.mjs';
 import { with_memo_frame } from '../js-out/respo.memo.mjs';
 import { comp_nav_def } from '../js-out/app.comp.nav.mjs';
@@ -74,11 +74,26 @@ test('clicking a definition in the navigation opens it as the first panel', () =
   assert.deepEqual(toArray(field(field(run.get(), t.prefs), t.stack)), ['app.main/double']);
 });
 
-test('unreadable text dispatches one error', () => {
-  const run = collect(store);
-  load_text_$x_('not valid cirru edn (', 'broken.cirru', run.d);
-  assert.equal(run.ops.length, 1);
-  assert.equal(typeof clt.option_$o_unwrap(field(run.get(), t.error)), 'string');
+test('unreadable text dispatches one error without clobbering cached file', () => {
+  const savedWindow = globalThis.window;
+  const storage = new Map([[cache_key, 'saved.cirru\n{}']]);
+  try {
+    globalThis.window = {
+      localStorage: {
+        getItem: (k) => (storage.has(k) ? storage.get(k) : null),
+        setItem: (k, v) => storage.set(k, String(v)),
+        removeItem: (k) => storage.delete(k),
+      },
+    };
+    const run = collect(store);
+    load_text_$x_('not valid cirru edn (', 'broken.cirru', run.d);
+    assert.equal(run.ops.length, 1);
+    assert.equal(typeof clt.option_$o_unwrap(field(run.get(), t.error)), 'string');
+    assert.equal(storage.get(cache_key), 'saved.cirru\n{}');
+  } finally {
+    if (savedWindow === undefined) delete globalThis.window;
+    else globalThis.window = savedWindow;
+  }
 });
 
 for (const mode of ['load', 'missing-result', 'error']) {

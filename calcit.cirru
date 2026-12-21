@@ -2783,17 +2783,20 @@
         'load-text! $ %{} 'CodeEntry
           :doc "|Parses file text into a Program and dispatches it; keeps small files for the next visit."
           :code $ quote $ defn load-text! (text file-name d!)
-            d! $ match (try-parse-program text)
+            match (try-parse-program text)
               (:ok program)
-                Op :load program file-name $ shared/now-ms
-              (:err message) (Op :error message)
-            match
-              try-js $ if
-                < (.len text) 4000000
-                browser/storage-set! cache-key $ str file-name &newline text
-                browser/storage-remove! cache-key
-              (:ok _) &unit
-              (:err message) (println "|Skipped caching the file text:" message)
+                do
+                  d! $ Op :load program file-name $ shared/now-ms
+                  match
+                    try-js $ if
+                      < (.len text) 4000000
+                      browser/storage-set! cache-key $ str file-name &newline text
+                      browser/storage-remove! cache-key
+                    (:ok _) &unit
+                    (:err message) (println "|Skipped caching the file text:" message)
+                  , &unit
+              (:err message)
+                d! $ Op :error message
             , &unit
           :examples $ []
           :schema $ quote $ Fn String String
@@ -2968,9 +2971,9 @@
                   Fn JsValue (-> Unit) (:features :io :js-ffi :state)
                   -> Unit
                   :features :js-ffi
+                prefs-restored? $ restore-prefs!
               println "|Running mode:" $ if config/dev? |dev |release
               if config/dev? (calcit.js/load-console-formatter!) &unit
-              restore-prefs!
               render-app!
               if (load-from-query! dispatch!) &unit $ restore-cached! dispatch!
               check-resumable! dispatch!
@@ -2978,8 +2981,12 @@
               tooltips-fn
               sunburst-fn $ fn (id)
                 dispatch! $ Op :focus $ expect-string |sunburst-id id
-              browser/set-before-unload! $ fn (event) (persist-prefs!)
-              browser/document-add-event-listener! |visibilitychange $ fn (event) (persist-prefs!)
+              when prefs-restored?
+                browser/set-before-unload! $ fn (event) (persist-prefs!)
+                browser/document-add-event-listener! |visibilitychange $ fn (event)
+                  match (browser/visibility-state)
+                    (:hidden) (persist-prefs!)
+                    _ &unit
               println "|App started."
           :examples $ []
           :schema $ quote $ Fn (-> Unit) (:features :io :js-ffi :state)
@@ -3059,17 +3066,22 @@
           :examples $ []
           :schema $ quote $ Fn (-> Unit) (:features :io :js-ffi :state)
         'restore-prefs! $ %{} 'CodeEntry
-          :doc "|Restores view preferences; unreadable data is ignored."
+          :doc "|Restores view preferences; returns false when stored data is unreadable so automatic saving stays disabled."
           :code $ quote $ defn restore-prefs! ()
             match (browser/storage-get prefs-key)
               (:some raw)
                 match (try-parse-cirru-edn-as raw app.types/Prefs)
                   (:ok prefs)
-                    dispatch! $ Op :restore prefs
-                  (:err message) (println "|Ignored stored preferences:" message)
-              (:none) &unit
+                    do
+                      dispatch! $ Op :restore prefs
+                      , true
+                  (:err message)
+                    do
+                      println "|Ignored stored preferences; automatic saving is paused:" message
+                      , false
+              (:none) true
           :examples $ []
-          :schema $ quote $ Fn (-> Unit) (:features :io :js-ffi :state)
+          :schema $ quote $ Fn (-> Bool) (:features :io :js-ffi :state)
       :ns $ %{} 'NsEntry (:doc |)
         :code $ quote $ ns app.main
           :require
