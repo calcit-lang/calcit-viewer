@@ -54,7 +54,7 @@ jobs:
           test ! -e package.cirru
           calcit calcit.cirru edit format
           git diff --quiet -- calcit.cirru
-          calcit calcit.cirru --check-only --all-defs
+          calcit calcit.cirru --check-only --all-defs --include-tests
           report="$(calcit calcit.cirru fix --workflow strict --verify --format json)"
           printf '%s\n' "$report"
           jq -e '.data.workflow.status == "passed" and .diagnostics == []' <<< "$report"
