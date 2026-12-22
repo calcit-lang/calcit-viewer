@@ -27,10 +27,10 @@ jobs:
           node-version: 24
           package-manager-cache: false
 
-      - uses: calcit-lang/setup-calcit@v1.5.2
+      - uses: calcit-lang/setup-calcit@v1.5.3
         with:
           tools: calcit,caps
-          caps-version: "0.1.2"
+          caps-version: "0.2.0"
           deps-file: deps.cirru
 
       - name: Enable Corepack
@@ -42,10 +42,10 @@ jobs:
       - name: Install and validate dependencies
         run: |
           set -euo pipefail
-          caps --strict --ci
+          caps --strict --locked --ci
           yarn install --immutable
           caps verify --toolchain
-          git diff --quiet -- deps.cirru package.json yarn.lock .yarnrc.yml
+          git diff --quiet -- deps.cirru caps.lock.cirru package.json yarn.lock .yarnrc.yml
 
       - name: Check Calcit snapshot
         run: |
