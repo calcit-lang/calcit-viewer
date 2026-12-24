@@ -3,11 +3,13 @@ Calcit Viewer
 
 > Read a Calcit program with its source, inferred types and definition relations.
 
-Demo http://repo.calcit-lang.org/calcit-viewer/ .
+Demo: https://repo.calcit-lang.org/calcit-viewer/
+
+Browse this repository's `calcit.cirru` online in [Calcit Viewer](https://repo.calcit-lang.org/calcit-viewer/?repo=calcit-lang/calcit-viewer).
 
 ### 当前工具链与使用者影响
 
-CLI 与 `@calcit/procs` 使用正式 **0.61.0**。升级后重新安装依赖并编译。已发布模块为 Respo **0.20.7**、UI **0.16.12**、Markdown **0.9.17**、Feather **0.6.19** 和 JS FFI **0.2.34**，传递 Router 为 **0.12.24**。现有 IR 和 Snapshot 打开方式沿用。测试元数据与历史偏好保留受检开放解码入口，热更新保留页面 HUD。
+CLI 与 `@calcit/procs` 使用正式 **0.78.0**，模块依赖通过 `caps 0.2.1` 锁定至 Respo **0.20.25**、UI **0.16.27**、Markdown **0.9.29**、Feather **0.6.32** 与 JS FFI **0.2.55**。浏览器标签页 favicon 改为透明底白色描边的 Calcit 双 C 图案（`assets/favicon.svg` + `assets/favicon.png` 回退），在浅色、深色与彩色标签栏下均保持清晰可见。现有 IR 和 Snapshot 打开方式（含 `?repo=<owner>/<repo>` 与 `?url=...` 远程加载）保持不变。
 
 0.48.0 候选已通过 610 个定义的完整 strict、21 项 native 测试和 18 项 JS 回归。隔离 Chromium 使用正式 0.48.0 从公开测试项目生成的 IR，以及同一测试 Snapshot，分别验证导入和刷新恢复；未操作真实存档或系统剪贴板。
 

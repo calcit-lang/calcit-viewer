@@ -1,0 +1,32 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="19 10 460 460">
+  <defs>
+    <style>
+      .halo {
+        fill: #ffffff;
+        stroke: #ffffff;
+        stroke-width: 34;
+        stroke-linejoin: round;
+        stroke-linecap: round;
+      }
+      .back {
+        fill: #c4c4ff;
+      }
+      .front {
+        fill: #9b9bff;
+      }
+    </style>
+    <g id="calcit-marks">
+      <!-- Back C (split at bottom where front stem crosses) -->
+      <path d="M 104 80 L 328 80 L 322 106 L 124 106 L 85 284 L 151 284 L 146 309 L 55 309 Z" />
+      <path d="M 210 284 L 283 284 L 278 309 L 205 309 Z" />
+      <!-- Front C -->
+      <path d="M 196 147 L 443 147 L 437 175 L 218 175 L 176 372 L 395 372 L 389 400 L 142 400 Z" />
+    </g>
+  </defs>
+  <!-- White outer stroke/halo so the icon stays legible on dark, light, and colored browser tabs -->
+  <use href="#calcit-marks" class="halo" />
+  <!-- Artwork fills (unchanged Calcit double-C geometry) -->
+  <path class="back" d="M 104 80 L 328 80 L 322 106 L 124 106 L 85 284 L 151 284 L 146 309 L 55 309 Z" />
+  <path class="back" d="M 210 284 L 283 284 L 278 309 L 205 309 Z" />
+  <path class="front" d="M 196 147 L 443 147 L 437 175 L 218 175 L 176 372 L 395 372 L 389 400 L 142 400 Z" />
+</svg>

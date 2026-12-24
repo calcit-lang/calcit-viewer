@@ -27,10 +27,10 @@ jobs:
           node-version: 24
           package-manager-cache: false
 
-      - uses: calcit-lang/setup-calcit@v1.5.3
+      - uses: calcit-lang/setup-calcit@v1.5.4
         with:
           tools: calcit,caps
-          caps-version: "0.2.0"
+          caps-version: "0.2.1"
           deps-file: deps.cirru
 
       - name: Enable Corepack
