@@ -2,10 +2,10 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { readFileSync } from 'node:fs';
 import * as clt from '../js-out/calcit.core.mjs';
-import { store, updater } from '../js-out/app.updater.mjs';
+import { store, updater, active_def_id } from '../js-out/app.updater.mjs';
 import { Op, parse_prefs } from '../js-out/app.types.mjs';
 import { parse_program, lookup_def, sample_ir } from '../js-out/app.program.mjs';
-import { cache_key, on_file_change, load_text_$x_, load_remote_$x_ } from '../js-out/app.loader.mjs';
+import { cache_key, on_file_change, load_text_$x_, load_remote_$x_, load_from_query_$x_, sync_url_target_$x_ } from '../js-out/app.loader.mjs';
 import { comp_container, comp_welcome } from '../js-out/app.comp.container.mjs';
 import { with_memo_frame } from '../js-out/respo.memo.mjs';
 import { comp_nav_def } from '../js-out/app.comp.nav.mjs';
@@ -358,4 +358,63 @@ test('Calls, Callers, and Referenced By sections render when present, navigate o
   assert.doesNotMatch(legacyHtml, /Calls \(/);
   assert.doesNotMatch(legacyHtml, /Callers \(/);
   assert.doesNotMatch(legacyHtml, /Referenced By \(/);
+});
+
+test('URL query deep-linking opens requested ns/def with graceful fallback and syncs history.replaceState', async () => {
+  const multiNsIr = `{} (:configs $ {} (:init-fn |app.main/main!)) (:meta $ {} (:calcit-version |0.78.0) (:package |app) (:schema-version 1)) (:sources $ {} (|app.main $ {} (:origin :project) (:ns-doc |) (:ns-code $ quote $ ns app.main) (:defs $ {} (|main! $ {} (:doc |) (:hash |h1) (:head |defn) (:kind :fn) (:deps $ []) (:source $ quote $ defn main! () 1) (:types $ [])))) (|app.schema $ {} (:origin :project) (:ns-doc |) (:ns-code $ quote $ ns app.schema) (:defs $ {} (|encode-op $ {} (:doc |) (:hash |h2) (:head |defn) (:kind :fn) (:deps $ []) (:source $ quote $ defn encode-op () 1) (:types $ [])) (|parse-server-op $ {} (:doc |) (:hash |h3) (:head |defn) (:kind :fn) (:deps $ []) (:source $ quote $ defn parse-server-op () 2) (:types $ [])))))`;
+  const savedWindow = globalThis.window;
+  const savedFetch = globalThis.fetch;
+  try {
+    globalThis.fetch = async () => ({ ok: true, status: 200, text: async () => multiNsIr });
+
+    // 1. ?repo=...&ns=app.schema&def=parse-server-op opens the exact target definition.
+    const replaced = [];
+    const loc = { pathname: '/calcit-viewer/', search: '?repo=TopixIM/copyboard&ns=app.schema&def=parse-server-op', hash: '' };
+    globalThis.window = {
+      location: loc,
+      history: {
+        replaceState: (_state, _title, nextUrl) => {
+          replaced.push(nextUrl);
+          const qIdx = nextUrl.indexOf('?');
+          loc.search = qIdx >= 0 ? nextUrl.slice(qIdx) : '';
+        },
+      },
+    };
+    const run = collect(store);
+    assert.equal(load_from_query_$x_(run.d), true);
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    assert.equal(field(run.get(), t['file-name']), 'TopixIM/copyboard');
+    assert.deepEqual(toArray(field(field(run.get(), t.prefs), t.stack)), ['app.schema/parse-server-op']);
+
+    // Switching definition syncs ?repo=...&ns=...&def=... via history.replaceState.
+    run.d(clt._PCT__$o__$o_(Op, t.focus, 'app.main/main!'));
+    sync_url_target_$x_(field(run.get(), t['file-name']), active_def_id(run.get()));
+    assert.deepEqual(replaced, ['/calcit-viewer/?repo=TopixIM/copyboard&ns=app.main&def=main!']);
+    // Calling sync again with the same target is a no-op.
+    sync_url_target_$x_(field(run.get(), t['file-name']), active_def_id(run.get()));
+    assert.equal(replaced.length, 1);
+
+    // Local file name does not overwrite the remote URL query.
+    sync_url_target_$x_('local-calcit.cirru', active_def_id(run.get()));
+    assert.equal(replaced.length, 1);
+
+    // 2. ?repo=...&ns=app.schema (without def) opens the first sorted definition in that namespace.
+    loc.search = '?repo=TopixIM/copyboard&ns=app.schema';
+    const nsOnlyRun = collect(store);
+    assert.equal(load_from_query_$x_(nsOnlyRun.d), true);
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    assert.deepEqual(toArray(field(field(nsOnlyRun.get(), t.prefs), t.stack)), ['app.schema/encode-op']);
+
+    // 3. Unknown namespace gracefully falls back to default init-fn.
+    loc.search = '?repo=TopixIM/copyboard&ns=missing.ns&def=unknown';
+    const fallbackRun = collect(store);
+    assert.equal(load_from_query_$x_(fallbackRun.d), true);
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    assert.deepEqual(toArray(field(field(fallbackRun.get(), t.prefs), t.stack)), ['app.main/main!']);
+  } finally {
+    if (savedWindow === undefined) delete globalThis.window;
+    else globalThis.window = savedWindow;
+    if (savedFetch === undefined) delete globalThis.fetch;
+    else globalThis.fetch = savedFetch;
+  }
 });

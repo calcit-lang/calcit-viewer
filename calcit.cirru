@@ -2555,19 +2555,29 @@
           :doc "|Loads a program from ?repo= or ?url= query parameters when present; returns true if triggered."
           :code $ quote $ defn load-from-query! (d!)
             let
-                read-fn $ js-cast read_url_query $ Fn (-> String) (:features :js-ffi)
-                spec $ read-fn
-              if (.empty? spec) false $ do
-                d! $ Op :remote-input spec
-                load-remote! spec d!
-                , true
+                read-fn $ js-cast read_url_search $ Fn (-> String) (:features :js-ffi)
+                query $ parse-url-query $ read-fn
+              match (url-query-spec query)
+                (:some spec)
+                  do
+                    d! $ Op :remote-input spec
+                    load-remote-with-target! spec (:ns query) (:def query) d!
+                    , true
+                (:none) false
           :schema $ quote $ Fn
             Fn Op (-> Unit) (:features :io :js-ffi :state)
             -> Bool
             :features :io :js-ffi :state
         'load-remote! $ %{} 'CodeEntry
           :doc "|Fetches a remote GitHub repo or raw URL into the viewer with main/master 404 fallback."
-          :code $ quote $ defn load-remote! (spec d!)
+          :code $ quote $ defn load-remote! (spec d!) (load-remote-with-target! spec None None d!)
+          :schema $ quote $ Fn String
+            Fn Op (-> Unit) (:features :io :js-ffi :state)
+            -> Unit
+            :features :io :js-ffi :state
+        'load-remote-with-target! $ %{} 'CodeEntry
+          :doc "|Fetches a remote GitHub repo or raw URL and focuses the requested ns/def target after loading."
+          :code $ quote $ defn load-remote-with-target! (spec target-ns target-def d!)
             let
                 trimmed $ .trim spec
               match (normalize-remote-urls trimmed)
@@ -2579,24 +2589,35 @@
                         Fn String String (-> Unit) (:features :io :js-ffi :state)
                         Fn String (-> Unit) (:features :io :js-ffi :state)
                         -> Unit
-                        :features :io :js-ffi
+                        :features :js-ffi
                     d! $ Op :loading trimmed
                     f (.join-string urls &newline)
-                      fn (text _url) (load-text! text trimmed d!)
+                      fn (text _url) (load-text-with-target! text trimmed target-ns target-def d!)
                       fn (message)
                         d! $ Op :error message
             , &unit
-          :schema $ quote $ Fn String
+          :schema $ quote $ Fn String (Option String) (Option String)
             Fn Op (-> Unit) (:features :io :js-ffi :state)
             -> Unit
             :features :io :js-ffi :state
         'load-text! $ %{} 'CodeEntry
           :doc "|Parses file text into a Program and dispatches it; keeps small files for the next visit."
-          :code $ quote $ defn load-text! (text file-name d!)
+          :code $ quote $ defn load-text! (text file-name d!) (load-text-with-target! text file-name None None d!)
+          :schema $ quote $ Fn String String
+            Fn Op (-> Unit) (:features :io :state)
+            -> Unit
+            :features :io :js-ffi :state
+        'load-text-with-target! $ %{} 'CodeEntry
+          :doc "|Parses file text into a Program, dispatches it, and focuses the requested ns/def target when present."
+          :code $ quote $ defn load-text-with-target! (text file-name target-ns target-def d!)
             match (try-parse-program text)
               (:ok program)
                 do
                   d! $ Op :load program file-name $ shared/now-ms
+                  match (resolve-query-target program target-ns target-def)
+                    (:some target-id)
+                      d! $ Op :focus target-id
+                    (:none) &unit
                   match
                     try-js $ if
                       < (.len text) 4000000
@@ -2608,7 +2629,7 @@
               (:err message)
                 d! $ Op :error message
             , &unit
-          :schema $ quote $ Fn String String
+          :schema $ quote $ Fn String String (Option String) (Option String)
             Fn Op (-> Unit) (:features :io :state)
             -> Unit
             :features :io :js-ffi :state
@@ -2693,6 +2714,17 @@
                 f $ js-cast supports_watch $ Fn (-> JsValue) (:features :js-ffi)
               expect-bool |supports-watch $ f
           :schema $ quote $ Fn (-> Bool) (:features :js-ffi)
+        'sync-url-target! $ %{} 'CodeEntry
+          :doc "|Keeps ?ns= and ?def= in sync with the active definition via history.replaceState when viewing a remote repo."
+          :code $ quote $ defn sync-url-target! (file-name target-id)
+            let
+                read-fn $ js-cast read_url_search $ Fn (-> String) (:features :js-ffi)
+                replace-fn $ js-cast replace_url_search $ Fn String (-> Unit) (:features :js-ffi)
+              match
+                build-target-query (read-fn) file-name target-id
+                (:some next-search) (replace-fn next-search)
+                (:none) &unit
+          :schema $ quote $ Fn String (Option String) (-> Unit) (:features :js-ffi)
         'watch! $ %{} 'CodeEntry
           :doc "|Picks a file and reloads it whenever it changes on disk."
           :code $ quote $ defn watch! (d!)
@@ -2729,12 +2761,12 @@
         :code $ quote $ ns app.loader
           :require
             app.types :refer $ Op
-            app.program :refer $ try-parse-program normalize-remote-urls
+            app.program :refer $ try-parse-program normalize-remote-urls parse-url-query url-query-spec resolve-query-target build-target-query
             js-ffi.browser :as browser
             js-ffi.shared :as shared
             js-ffi.contract :refer $ expect-string expect-bool
             |../src/file-watch.mjs :refer $ pick_and_watch resume_watch stop_watch stored_name supports_watch
-            |../src/remote-load.mjs :refer $ fetch_candidates read_url_query
+            |../src/remote-load.mjs :refer $ fetch_candidates read_url_search replace_url_search
     'app.main $ %{} 'FileEntry
       :defs $ {}
         '*store $ %{} 'CodeEntry
@@ -2748,6 +2780,10 @@
                 reveal-fn $ js-cast reveal_panel $ Fn Number (-> Unit) (:features :js-ffi)
               reset! *store $ updater/updater @*store op
               render-app!
+              if
+                .some? $ :program @*store
+                sync-url-target! (:file-name @*store) (updater/active-def-id @*store)
+                , &unit
               match op
                 (:palette-open) (focus-fn |#palette-input)
                 (:activate idx) (reveal-fn idx)
@@ -2880,7 +2916,7 @@
           app.comp.container :refer $ comp-container
           app.updater :as updater
           app.types :refer $ Op
-          app.loader :refer $ restore-cached! check-resumable! load-from-query!
+          app.loader :refer $ restore-cached! check-resumable! load-from-query! sync-url-target!
           |../src/dom-helpers.mjs :refer $ reveal_panel listen_keys focus_later install_tooltips
           |../src/sunburst.mjs :refer $ install_sunburst
           app.config :as config
@@ -2912,6 +2948,61 @@
           :code $ quote $ defn at-most (hi x)
             if (> x hi) hi x
           :schema $ quote $ Fn Number Number (-> Number)
+        'build-target-query $ %{} 'CodeEntry
+          :doc "|Builds an updated ?repo=...&ns=...&def=... query string when the loaded file matches the active remote URL query."
+          :code $ quote $ defn build-target-query (current-search file-name target-id)
+            let
+                query $ parse-url-query current-search
+                matched $ match (:repo query)
+                  (:some repo)
+                    if (= repo file-name)
+                      Some $ [] |repo repo
+                      , None
+                  (:none)
+                    match (:url query)
+                      (:some url)
+                        if (= url file-name)
+                          Some $ [] |url url
+                          , None
+                      (:none) None
+              match matched
+                (:none) None
+                (:some pair)
+                  let
+                      param-key $ .unwrap-or (.get pair 0) |repo
+                      spec $ .unwrap-or (.get pair 1) |
+                      base $ str |? param-key |= $ encode-query-part spec
+                    match target-id
+                      (:none) (Some base)
+                      (:some id)
+                        let
+                            parts $ split-id id
+                            ns-name $ .unwrap-or (.get parts 0) |
+                            def-name $ .unwrap-or (.get parts 1) |
+                          cond
+                              and
+                                not $ .empty? ns-name
+                                not $ .empty? def-name
+                              Some $ str base |&ns= (encode-query-part ns-name) |&def= $ encode-query-part def-name
+                            (not (.empty? ns-name))
+                              Some $ str base |&ns= $ encode-query-part ns-name
+                            true $ Some base
+          :schema $ quote $ Fn String String (Option String)
+            -> $ Option String
+          :tests $ [] $ %{} 'TestEntry (:name |builds-synced-query-for-remote-only)
+            :code $ quote $ do
+              assert=
+                Some |?repo=TopixIM/copyboard&ns=app.schema&def=parse-server-op
+                build-target-query |?repo=TopixIM/copyboard |TopixIM/copyboard $ Some |app.schema/parse-server-op
+              assert=
+                Some |?repo=TopixIM/copyboard&ns=app.main&def=code-%3Etree
+                build-target-query |?repo=TopixIM/copyboard&ns=app.old&def=x |TopixIM/copyboard $ Some |app.main/code->tree
+              assert= (Some |?repo=TopixIM/copyboard) (build-target-query |?repo=TopixIM/copyboard&ns=app.schema&def=x |TopixIM/copyboard None)
+              assert=
+                Some |?url=https://example.com/calcit.cirru&ns=app.main&def=main!
+                build-target-query |?url=https://example.com/calcit.cirru |https://example.com/calcit.cirru $ Some |app.main/main!
+              assert= None $ build-target-query |?repo=TopixIM/copyboard |local.cirru $ Some |app.main/main!
+              assert= None $ build-target-query | |local.cirru $ Some |app.main/main!
         'cirru-leaves $ %{} 'CodeEntry
           :doc "|All leaf texts in a Cirru tree, in reading order."
           :code $ quote $ defn cirru-leaves (tree)
@@ -3054,6 +3145,42 @@
                             Result :err "|Expected 2-element map entry pair"
           :schema $ quote $ Fn (List CirruNode)
             -> $ Result (Map String RawEdn) String
+        'decode-query-part $ %{} 'CodeEntry
+          :code $ quote $ defn decode-query-part (raw)
+            let
+                text $ &str:replace raw |+ "| "
+                n $ .len text
+              loop
+                  i 0
+                  out |
+                if (>= i n) out $ let
+                    ch $ .unwrap-or (.get text i) |
+                  if
+                    and (= ch |%)
+                      < (+ i 2) n
+                    let
+                        h1 $ .and-then
+                          .get text $ + i 1
+                          , hex-digit
+                        h2 $ .and-then
+                          .get text $ + i 2
+                          , hex-digit
+                      match h1
+                        (:some a)
+                          match h2
+                            (:some b)
+                              let
+                                  code $ + (* a 16) b
+                                if (< code 128)
+                                  recur (+ i 3)
+                                    str out $ char-from-code code
+                                  recur (inc i) (str out ch)
+                            (:none)
+                              recur (inc i) (str out ch)
+                        (:none)
+                          recur (inc i) (str out ch)
+                    recur (inc i) (str out ch)
+          :schema $ quote $ Fn String (-> String)
         'def-id $ %{} 'CodeEntry
           :doc "|Joins a namespace and a definition name into `ns/def`."
           :code $ quote $ defn def-id (ns def-name) (str ns |/ def-name)
@@ -3140,6 +3267,11 @@
               (:quote node) node
               _ $ raise "|Expected quoted Cirru node"
           :schema $ quote $ Fn RawEdn (-> CirruNode)
+        'encode-query-part $ %{} 'CodeEntry
+          :code $ quote $ defn encode-query-part (text)
+            -> text (&str:replace |% |%25) (&str:replace |& |%26) (&str:replace |= |%3D) (&str:replace |# |%23) (&str:replace |+ |%2B) (&str:replace "| " |%20) (&str:replace |? |%3F) (&str:replace |> |%3E) (&str:replace |< |%3C)
+              &str:replace (char-from-code 34) |%22
+          :schema $ quote $ Fn String (-> String)
         'first-leaf $ %{} 'CodeEntry
           :doc "|The leading leaf text of a list tree, empty otherwise."
           :code $ quote $ defn first-leaf (tree)
@@ -3170,6 +3302,20 @@
                 if (.includes? lower-id lower-q) 20 0
                 negate $ at-most 9 $ * 0.05 (.len id)
           :schema $ quote $ Fn String String String (-> Number)
+        'hex-digit $ %{} 'CodeEntry
+          :code $ quote $ defn hex-digit (ch)
+            let
+                code $ get-char-code ch
+              cond
+                  and (>= code 48) (<= code 57)
+                  Some $ - code 48
+                (and (>= code 65) (<= code 70))
+                  Some $ - code 55
+                (and (>= code 97) (<= code 102))
+                  Some $ - code 87
+                true None
+          :schema $ quote $ Fn String
+            -> $ Option Number
         'lookup-def $ %{} 'CodeEntry (:doc "|Finds a definition by `ns/def` id.")
           :code $ quote $ defn lookup-def (program id)
             let
@@ -3701,6 +3847,63 @@
                   parse-tests $ Some $ parse-edn "|[] $ %{} 'TestEntry (:name |rec) (:code $ quote $ do 1)"
                   fn (t) (:name t)
               assert= ([]) (parse-tests None)
+        'parse-url-query $ %{} 'CodeEntry
+          :doc "|Parses ?repo=, ?url=, ?ns=, and ?def= parameters from a URL search string."
+          :code $ quote $ defn parse-url-query (search)
+            let
+                trimmed $ .trim search
+                body $ if (.starts-with? trimmed |?) (.slice trimmed 1 None) trimmed
+                init $ UrlQuery :repo None :url None :ns None :def None
+              if (.empty? body) init $ foldl (.split body |&) init $ fn (acc seg)
+                if (.empty? seg) acc $ let
+                    eq-idx $ .find-index seg |=
+                    key-raw $ match eq-idx
+                      (:some idx)
+                        .slice seg 0 $ Some idx
+                      (:none) seg
+                    val-raw $ match eq-idx
+                      (:some idx)
+                        .slice seg (inc idx) None
+                      (:none) |
+                    key $ .trim $ decode-query-part key-raw
+                    val $ .trim $ decode-query-part val-raw
+                  if (.empty? val) acc $ cond
+                      and (= key |repo)
+                        .none? $ :repo acc
+                      assoc acc :repo $ Some val
+                    (and (= key |url) (.none? (:url acc)))
+                      assoc acc :url $ Some val
+                    (and (= key |ns) (.none? (:ns acc)))
+                      assoc acc :ns $ Some val
+                    (and (= key |def) (.none? (:def acc)))
+                      assoc acc :def $ Some val
+                    true acc
+          :schema $ quote $ Fn String (-> UrlQuery)
+          :tests $ [] $ %{} 'TestEntry (:name |parses-repo-url-ns-and-def)
+            :code $ quote $ let
+                empty-q $ parse-url-query |
+                full $ parse-url-query |?repo=TopixIM/copyboard&ns=app.schema&def=parse-server-op
+                ns-only $ parse-url-query |?repo=TopixIM/copyboard&ns=app.schema
+                encoded $ parse-url-query |?url=https://example.com/calcit.cirru&ns=app.main&def=code-%3Etree
+                blanks $ parse-url-query |?repo=TopixIM%2Fcopyboard&ns=&def=%20%20&extra=1
+                both $ parse-url-query |?url=https://a.test/calcit.cirru&repo=org/app
+              assert= None $ :repo empty-q
+              assert= None $ :ns empty-q
+              assert= None $ :def empty-q
+              assert= None $ url-query-spec empty-q
+              assert= (Some |TopixIM/copyboard) (:repo full)
+              assert= (Some |app.schema) (:ns full)
+              assert= (Some |parse-server-op) (:def full)
+              assert= (Some |TopixIM/copyboard) (url-query-spec full)
+              assert= (Some |app.schema) (:ns ns-only)
+              assert= None $ :def ns-only
+              assert= (Some |https://example.com/calcit.cirru) (url-query-spec encoded)
+              assert= (Some |code->tree) (:def encoded)
+              assert= (Some |TopixIM/copyboard) (:repo blanks)
+              assert= None $ :ns blanks
+              assert= None $ :def blanks
+              assert= (Some |org/app) (url-query-spec both)
+              assert= |bad%ZZ $ decode-query-part |bad%ZZ
         'quote-text $ %{} 'CodeEntry
           :doc "|One-line text of a quoted Cirru expression such as a schema."
           :code $ quote $ defn quote-text (code)
@@ -3806,6 +4009,56 @@
                 main-ns $ .unwrap $ get namespaces |app.main
               assert= (Some |app.main/double) (resolve-leaf namespaces main-ns |double)
               assert= None $ resolve-leaf namespaces main-ns |unknown
+        'resolve-query-target $ %{} 'CodeEntry
+          :doc "|Resolves optional requested ns/def against a loaded Program, falling back within the namespace or to None."
+          :code $ quote $ defn resolve-query-target (program target-ns target-def)
+            match target-ns
+              (:some ns-name)
+                match
+                  .get (:namespaces program) ns-name
+                  (:none) None
+                  (:some ns-info)
+                    let
+                        exact $ .and-then target-def $ fn (def-name)
+                          .map
+                            .get (:defs ns-info) def-name
+                            fn (info) (:id info)
+                      match exact
+                        (:some id) (Some id)
+                        (:none)
+                          let
+                              init-id $ :init-fn program
+                              init-parts $ split-id init-id
+                              init-ns $ .unwrap-or (.get init-parts 0) |
+                            if
+                              and (= init-ns ns-name)
+                                .some? $ lookup-def program init-id
+                              Some init-id
+                              .map
+                                .first $ sorted-values $ :defs ns-info
+                                fn (info) (:id info)
+              (:none)
+                .and-then target-def $ fn (def-name)
+                  .map (lookup-def program def-name)
+                    fn (info) (:id info)
+          :schema $ quote $ Fn Program (Option String) (Option String)
+            -> $ Option String
+          :tests $ [] $ %{} 'TestEntry (:name |resolves-ns-def-and-fallbacks)
+            :code $ quote $ let
+                multi-ir "|{} (:configs $ {} (:init-fn |app.main/main!)) (:meta $ {} (:calcit-version |0.78.0) (:package |app) (:schema-version 1)) (:sources $ {} (|app.main $ {} (:origin :project) (:ns-doc |) (:ns-code $ quote $ ns app.main) (:defs $ {} (|helper $ {} (:doc |) (:hash |h1) (:head |defn) (:kind :fn) (:deps $ []) (:source $ quote $ defn helper () 1) (:types $ [])) (|main! $ {} (:doc |) (:hash |h2) (:head |defn) (:kind :fn) (:deps $ []) (:source $ quote $ defn main! () (helper)) (:types $ [])))) (|app.schema $ {} (:origin :project) (:ns-doc |) (:ns-code $ quote $ ns app.schema) (:defs $ {} (|encode-op $ {} (:doc |) (:hash |h3) (:head |defn) (:kind :fn) (:deps $ []) (:source $ quote $ defn encode-op () 1) (:types $ [])) (|parse-server-op $ {} (:doc |) (:hash |h4) (:head |defn) (:kind :fn) (:deps $ []) (:source $ quote $ defn parse-server-op () 2) (:types $ [])))))"
+                program $ parse-program multi-ir
+              assert= (Some |app.schema/parse-server-op)
+                resolve-query-target program (Some |app.schema) (Some |parse-server-op)
+              assert= (Some |app.schema/encode-op)
+                resolve-query-target program (Some |app.schema) None
+              assert= (Some |app.schema/encode-op)
+                resolve-query-target program (Some |app.schema) (Some |missing-def)
+              assert= (Some |app.main/main!)
+                resolve-query-target program (Some |app.main) None
+              assert= None $ resolve-query-target program (Some |missing.ns) (Some |parse-server-op)
+              assert= None $ resolve-query-target program None None
+              assert= (Some |app.schema/parse-server-op)
+                resolve-query-target program None $ Some |app.schema/parse-server-op
         'resolve-type-ref $ %{} 'CodeEntry
           :doc "|Resolves a nominal type or trait name from metadata or a type expression to a known ns/def id."
           :code $ quote $ defn resolve-type-ref (program ns-name token)
@@ -4083,10 +4336,18 @@
             Map Tag $ Map String String
             , Tag String String
               -> $ Map Tag $ Map String String
+        'url-query-spec $ %{} 'CodeEntry
+          :doc "|Returns the remote repo/url spec from a parsed UrlQuery, preferring :repo over :url."
+          :code $ quote $ defn url-query-spec (query)
+            match (:repo query)
+              (:some repo) (Some repo)
+              (:none) (:url query)
+          :schema $ quote $ Fn UrlQuery
+            -> $ Option String
       :ns $ %{} 'NsEntry
         :doc "|Reads `calcit ir` artifacts and Snapshots into the viewer's Program data."
         :code $ quote $ ns app.program
-          :require $ app.types :refer $ Program NsInfo DefInfo EntryInfo TestInfo ShapeItem ShapeInfo TypeSegment
+          :require $ app.types :refer $ Program NsInfo DefInfo EntryInfo TestInfo ShapeItem ShapeInfo TypeSegment UrlQuery
     'app.prompt $ %{} 'FileEntry
       :defs $ {}
         'compose-prompt $ %{} 'CodeEntry
@@ -4309,6 +4570,14 @@
           :code $ quote $ defstruct TypeSegment (:text String)
             :target $ Option String
           :schema $ quote StructDef
+        'UrlQuery $ %{} 'CodeEntry
+          :doc "|Parsed URL query parameters for remote repo deep-linking (?repo=, ?url=, ?ns=, ?def=)."
+          :code $ quote $ defstruct UrlQuery
+            :repo $ Option String
+            :url $ Option String
+            :ns $ Option String
+            :def $ Option String
+          :schema $ quote StructDef
         'ViewTab $ %{} 'CodeEntry
           :code $ quote $ defstruct ViewTab (:tag Tag) (:label String)
           :schema $ quote StructDef
@@ -4332,6 +4601,17 @@
         :code $ quote $ ns app.types
     'app.updater $ %{} 'FileEntry
       :defs $ {}
+        'active-def-id $ %{} 'CodeEntry
+          :doc "|Returns the definition id of the currently active panel, if any."
+          :code $ quote $ defn active-def-id (store)
+            let
+                stack $ :stack $ :prefs store
+              match
+                .get stack $ :active store
+                (:some id) (Some id)
+                (:none) (.last stack)
+          :schema $ quote $ Fn Store
+            -> $ Option String
         'apply-op $ %{} 'CodeEntry
           :doc "|Applies one operation to the store, without navigation history."
           :code $ quote $ defn apply-op (store op)

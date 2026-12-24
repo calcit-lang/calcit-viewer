@@ -38,6 +38,27 @@ export function fetch_candidates(urlsText, onOk, onErr) {
 }
 
 /**
+ * Read the raw page query string (`window.location.search`).
+ * Returns an empty string outside a browser or when no query string is present.
+ */
+export function read_url_search() {
+  if (typeof window === "undefined" || !window.location?.search) return "";
+  return String(window.location.search);
+}
+
+/**
+ * Update the current page query string via `history.replaceState` without reloading.
+ * Preserves pathname and hash, and skips redundant updates when unchanged.
+ */
+export function replace_url_search(nextSearch) {
+  if (typeof window === "undefined" || !window.location || !window.history?.replaceState) return;
+  const search = String(nextSearch || "");
+  if (window.location.search === search) return;
+  const nextUrl = `${window.location.pathname || ""}${search}${window.location.hash || ""}`;
+  window.history.replaceState(null, "", nextUrl);
+}
+
+/**
  * Read `?repo=` or `?url=` from the current page query string.
  * Returns an empty string when neither parameter is present or outside a browser.
  */
