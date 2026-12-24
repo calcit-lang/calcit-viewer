@@ -3,8 +3,9 @@
   "name": "Calcit Viewer",
   "icons": [
     {
-      "src": "http://cdn.tiye.me/logo/cirru.png",
-      "sizes": "400x400"
+      "src": "./favicon.png",
+      "sizes": "256x256",
+      "type": "image/png"
     }
   ],
   "start_url": "index.html",
