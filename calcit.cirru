@@ -80,33 +80,36 @@
             let
                 recorded $ .get (:types ctx) (path-key path)
                 last-idx $ .unwrap-or (.last path) -1
-              cond
-                  .some? recorded
-                  , recorded
-                (.some? target)
-                  let
-                      parts $ split-id $ .unwrap target
-                    -> (:namespaces ctx)
-                      .get $ .unwrap-or (.get parts 0) |
-                      .and-then $ fn (ns-info)
-                        .get (:defs ns-info)
-                          .unwrap-or (.get parts 1) |
-                      .and-then $ fn (info)
-                        cond
-                            or
-                              = (:head info) |defmacro
-                              = (:kind info) |macro
-                            Some |macro
-                          (= (:kind info) |syntax)
-                            Some |syntax
-                          true $ match (:type info)
-                            (:some t) (Some t)
-                            (:none) (:schema info)
-                (and (.starts-with? leaf |.) (= last-idx 0) (not threaded?))
-                  -> (:types ctx)
-                    .get $ path-key $ .concat (.butlast path) ([] 1)
-                    .map $ fn (receiver) (str "|method on " receiver)
-                true None
+              match recorded
+                (:some _) recorded
+                (:none)
+                  match target
+                    (:some target-id)
+                      let
+                          parts $ split-id target-id
+                        -> (:namespaces ctx)
+                          .get $ .unwrap-or (.get parts 0) |
+                          .and-then $ fn (ns-info)
+                            .get (:defs ns-info)
+                              .unwrap-or (.get parts 1) |
+                          .and-then $ fn (info)
+                            cond
+                                or
+                                  = (:head info) |defmacro
+                                  = (:kind info) |macro
+                                Some |macro
+                              (= (:kind info) |syntax)
+                                Some |syntax
+                              true $ match (:type info)
+                                (:some t) (Some t)
+                                (:none) (:schema info)
+                    (:none)
+                      if
+                        and (.starts-with? leaf |.) (= last-idx 0) (not threaded?)
+                        -> (:types ctx)
+                          .get $ path-key $ .concat (.butlast path) ([] 1)
+                          .map $ fn (receiver) (str "|method on " receiver)
+                        , None
           :schema $ quote $ Fn app.types/CodeCtx String (List Number) (Option String) Bool
             -> $ Option String
         'long-leaf-length $ %{} 'CodeEntry
@@ -198,7 +201,10 @@
                           fn-type $ Fn respo.schema/RespoEvent
                             Fn Op $ -> Unit
                             -> Unit
-                          d! $ Op :open (:next-idx ctx) (.unwrap target)
+                          match target
+                            (:some target-id)
+                              d! $ Op :open (:next-idx ctx) target-id
+                            (:none) &unit
                       , label-el type-el
                     if
                       or (.some? t) long?
@@ -1957,40 +1963,50 @@
                     {} $ :class-name style-note
                     <> "|This definition is not in the loaded file."
               (:some info)
-                let
-                    ns-info $ .unwrap $ .get (:namespaces program) (:ns info)
-                    ctx $ CodeCtx :namespaces (:namespaces program) :ns-info ns-info :imports
-                      ns-imports $ code->tree $ :code ns-info
-                      , :types (:types info) :self id :next-idx (inc idx) :inline-types? inline-types?
-                    users $ .unwrap-or
-                      .get (:users program) id
-                      []
-                  div
-                    {}
-                      :data-panel $ str idx
-                      :class-name $ str-spaced style-panel (if changed? style-panel-changed |) (if active? style-panel-active |)
-                      :style $ {} $ :width (panel-width info)
-                    comp-panel-header idx id (:head info) changed?
-                    comp-meta-pills info
-                    comp-signature info
-                    comp-type-meta program info $ inc idx
-                    if
-                      .empty? $ :doc info
-                      comp-empty
-                      comp-md-block (:doc info)
-                        {} $ :class-name style-doc
-                    match (:error info)
-                      (:some message)
-                        div
-                          {} $ :class-name style-error
-                          <> message
-                      (:none)
-                        span $ {}
-                    comp-code ctx $ :source info
-                    comp-tests ctx $ :tests info
-                    comp-call-relations program info $ inc idx
-                    comp-def-list program |Uses (:deps info) (inc idx)
-                    comp-def-list program "|Used by" users $ inc idx
+                match
+                  .get (:namespaces program) (:ns info)
+                  (:none)
+                    div
+                      {} (:class-name style-panel)
+                        :data-panel $ str idx
+                      comp-panel-header idx id |missing false
+                      div
+                        {} $ :class-name style-note
+                        <> "|This namespace is not in the loaded file."
+                  (:some ns-info)
+                    let
+                        ctx $ CodeCtx :namespaces (:namespaces program) :ns-info ns-info :imports
+                          ns-imports $ code->tree $ :code ns-info
+                          , :types (:types info) :self id :next-idx (inc idx) :inline-types? inline-types?
+                        users $ .unwrap-or
+                          .get (:users program) id
+                          []
+                      div
+                        {}
+                          :data-panel $ str idx
+                          :class-name $ str-spaced style-panel (if changed? style-panel-changed |) (if active? style-panel-active |)
+                          :style $ {} $ :width (panel-width info)
+                        comp-panel-header idx id (:head info) changed?
+                        comp-meta-pills info
+                        comp-signature info
+                        comp-type-meta program info $ inc idx
+                        if
+                          .empty? $ :doc info
+                          comp-empty
+                          comp-md-block (:doc info)
+                            {} $ :class-name style-doc
+                        match (:error info)
+                          (:some message)
+                            div
+                              {} $ :class-name style-error
+                              <> message
+                          (:none)
+                            span $ {}
+                        comp-code ctx $ :source info
+                        comp-tests ctx $ :tests info
+                        comp-call-relations program info $ inc idx
+                        comp-def-list program |Uses (:deps info) (inc idx)
+                        comp-def-list program "|Used by" users $ inc idx
           :schema $ quote $ Fn app.types/Program Number String Bool Bool Bool (-> respo.schema/Element) (:features :state)
         'comp-panel-header $ %{} 'CodeEntry
           :code $ quote $ defcomp comp-panel-header (idx id head changed?)
@@ -2637,8 +2653,8 @@
           :code $ quote $ defn on-file-change (e d!)
             let
                 event-host $ js-cast (:event e) 'js-ffi.browser/EventHost
-                target $ js-cast (.-target event-host) 'app.loader/FileInputHost
-                raw-files $ .-files target
+                target $ js-cast event-host.:target 'app.loader/FileInputHost
+                raw-files target.:files
               when (js-present? raw-files)
                 let
                     files $ js-cast raw-files 'app.loader/FileListHost
@@ -2646,16 +2662,16 @@
                   when (js-present? maybe-file)
                     let
                         file $ js-cast maybe-file 'app.loader/FileHost
-                        filename $ .-name file
+                        filename file.:name
                         reader $ js-cast (calcit.js/new js/FileReader) 'app.loader/FileReaderHost
                       d! $ Op :loading filename
-                      calcit.js/js-set reader :onload $ fn (_event)
+                      calcit.js/set! reader.:onload $ fn (_event)
                         let
-                            result $ .-result reader
+                            result reader.:result
                           if (js-present? result)
                             load-text! (expect-string |FileReader.result result) filename d!
                             d! $ Op :error $ str "|Failed to read " filename
-                      calcit.js/js-set reader :onerror $ fn (_event)
+                      calcit.js/set! reader.:onerror $ fn (_event)
                         d! $ Op :error $ str "|Failed to read " filename
                       .read-as-text! reader file
             , &unit
@@ -2826,7 +2842,9 @@
           :schema $ quote $ Fn (-> Unit) (:features :io :js-ffi :state)
         'mount-target $ %{} 'CodeEntry
           :code $ quote $ defn mount-target ()
-            narrow-element $ .unwrap $ browser/query-selector |.app
+            match (browser/query-selector |.app)
+              (:some el) (narrow-element el)
+              (:none) (raise "|Missing .app mount target")
           :schema $ quote $ Fn (-> respo.dom/DomElement) (:features :js-ffi)
         'on-key! $ %{} 'CodeEntry
           :doc "|Global shortcuts from the design language: ⌘K or / search, Esc close, Alt+←/→ history, [ ] switch panel, ⌘B sidebar, 1-3 views, T inline types."
@@ -3074,12 +3092,17 @@
                             = op |do
                             if
                               = (.len xs) 2
-                              decode-edn-node $ .unwrap $ .get xs 1
+                              match (.get xs 1)
+                                (:some arg) (decode-edn-node arg)
+                                (:none) (Result :err "|do expects 1 argument")
                               Result :err "|do expects 1 argument"
                           (= op |quote)
                             if
                               = (.len xs) 2
-                              Result :ok $ RawEdn :quote $ .unwrap (.get xs 1)
+                              match (.get xs 1)
+                                (:some arg)
+                                  Result :ok $ RawEdn :quote arg
+                                (:none) (Result :err "|quote expects 1 argument")
                               Result :err "|quote expects 1 argument"
                           (= op |[])
                             match
@@ -3133,15 +3156,19 @@
                         (List pair)
                           if
                             = (.len pair) 2
-                            match
-                              decode-edn-node $ .unwrap $ .get pair 0
-                              (:err msg) (Result :err msg)
-                              (:ok k)
-                                match
-                                  decode-edn-node $ .unwrap $ .get pair 1
+                            match (.get pair 0)
+                              (:none) (Result :err "|Expected 2-element map entry pair")
+                              (:some k-node)
+                                match (decode-edn-node k-node)
                                   (:err msg) (Result :err msg)
-                                  (:ok v)
-                                    Result :ok $ .assoc out (edn-key-text k) v
+                                  (:ok k)
+                                    match (.get pair 1)
+                                      (:none) (Result :err "|Expected 2-element map entry pair")
+                                      (:some v-node)
+                                        match (decode-edn-node v-node)
+                                          (:err msg) (Result :err msg)
+                                          (:ok v)
+                                            Result :ok $ .assoc out (edn-key-text k) v
                             Result :err "|Expected 2-element map entry pair"
           :schema $ quote $ Fn (List CirruNode)
             -> $ Result (Map String RawEdn) String
@@ -3353,9 +3380,9 @@
                       < (.len segs) 2
                       Result :err "|Expected a GitHub repository URL with owner and repo."
                       let
-                          owner $ .unwrap $ .get segs 0
+                          owner $ .unwrap-or (.get segs 0) |
                           repo $ strip-suffix
-                            .unwrap $ .get segs 1
+                            .unwrap-or (.get segs 1) |
                             , |.git
                           base $ str |https://raw.githubusercontent.com/ owner |/ repo |/
                           kind $ .unwrap-or (.get segs 2) |
@@ -3382,8 +3409,8 @@
                       .includes? trimmed "| "
                     Result :err "|Expected owner/repo, owner/repo@ref, or an https:// URL."
                     let
-                        owner $ .unwrap $ .get segs 0
-                        repo-part $ .unwrap $ .get segs 1
+                        owner $ .unwrap-or (.get segs 0) |
+                        repo-part $ .unwrap-or (.get segs 1) |
                       if
                         or (.empty? owner) (.empty? repo-part)
                         Result :err "|Expected owner/repo, owner/repo@ref, or an https:// URL."
@@ -3545,14 +3572,14 @@
                 empty-map $ RawEdn :map $ {}
                 meta $ .unwrap-or (read-field data :meta) empty-map
                 configs $ .unwrap-or (read-field data :configs) empty-map
-                sources $ edn-map $ .unwrap (read-field data :sources)
+                sources $ edn-map $ require-field data :sources
                 namespaces $ .filter-map-kv sources $ fn (ns-name file)
                   let
-                      defs $ edn-map $ .unwrap (read-field file :defs)
+                      defs $ edn-map $ require-field file :defs
                     MapEntryDecision :keep ns-name $ NsInfo :name ns-name :origin
-                      edn-origin $ .unwrap $ read-field file :origin
+                      edn-origin $ require-field file :origin
                       , :doc (read-string file :ns-doc) :code
-                        edn-quote $ .unwrap $ read-field file :ns-code
+                        edn-quote $ require-field file :ns-code
                         , :defs $ .filter-map-kv defs
                           fn (def-name d)
                             MapEntryDecision :keep def-name $ parse-ir-def ns-name def-name d
@@ -3580,7 +3607,7 @@
         'parse-ir-def $ %{} 'CodeEntry (:doc "|One definition entry of `:sources`.")
           :code $ quote $ defn parse-ir-def (ns-name def-name d)
             let
-                source $ edn-quote $ .unwrap (read-field d :source)
+                source $ edn-quote $ require-field d :source
                 deps $ .map
                   edn-list $ .unwrap-or (read-field d :deps)
                     RawEdn :list $ []
@@ -3666,8 +3693,11 @@
                                               .to-list $ .keys m
                                               fn (k) (not= k |kind)
                                             fn (a b) (&compare a b)
-                                          items $ .map ks $ fn (k)
-                                            ShapeItem :name k :detail $ raw-edn-text $ .unwrap (.get m k)
+                                          items $ .flat-map ks $ fn (k)
+                                            match (.get m k)
+                                              (:some entry)
+                                                [] $ ShapeItem :name k :detail $ raw-edn-text entry
+                                              (:none) ([])
                                         if
                                           and (.empty? items) (.none? explicit-kind)
                                           , None $ Some $ ShapeInfo :kind (.unwrap-or explicit-kind |shape) :items items
@@ -3766,10 +3796,11 @@
                     ks $ .sort
                       .to-list $ .keys m
                       fn (a b) (&compare a b)
-                  .map ks $ fn (k)
-                    let
-                        v $ .unwrap $ .get m k
-                      ShapeItem :name k :detail $ raw-edn-text v
+                  .flat-map ks $ fn (k)
+                    match (.get m k)
+                      (:some v)
+                        [] $ ShapeItem :name k :detail $ raw-edn-text v
+                      (:none) ([])
               _ $ []
           :schema $ quote $ Fn RawEdn
             -> $ List ShapeItem
@@ -3778,7 +3809,7 @@
           :code $ quote $ defn parse-snapshot (data)
             let
                 empty-map $ RawEdn :map $ {}
-                files $ edn-map $ .unwrap (read-field data :files)
+                files $ edn-map $ require-field data :files
                 entries-map $ .unwrap-or (read-field data :entries) empty-map
                 default-entry $ .unwrap-or (read-field entries-map :default) empty-map
                 raw-init $ read-field default-entry :init-fn
@@ -3802,7 +3833,7 @@
           :doc "|One `CodeEntry` of a Snapshot, before dependencies are resolved."
           :code $ quote $ defn parse-snapshot-def (ns-name def-name entry)
             let
-                code $ edn-quote $ .unwrap (read-field entry :code)
+                code $ edn-quote $ require-field entry :code
                 schema $ read-field entry :schema
               DefInfo :id (def-id ns-name def-name) :ns ns-name :name def-name :doc (read-string entry :doc) :head (first-leaf code) :kind | :source code :schema
                 match schema
@@ -3816,10 +3847,10 @@
         'parse-snapshot-ns $ %{} 'CodeEntry (:doc "|One `FileEntry` of a Snapshot.")
           :code $ quote $ defn parse-snapshot-ns (ns-name file)
             let
-                ns-entry $ .unwrap $ read-field file :ns
-                defs $ edn-map $ .unwrap (read-field file :defs)
+                ns-entry $ require-field file :ns
+                defs $ edn-map $ require-field file :defs
               NsInfo :name ns-name :origin :project :doc (read-string ns-entry :doc) :code
-                edn-quote $ .unwrap $ read-field ns-entry :code
+                edn-quote $ require-field ns-entry :code
                 , :defs $ .filter-map-kv defs $ fn (def-name entry)
                   MapEntryDecision :keep def-name $ parse-snapshot-def ns-name def-name entry
           :schema $ quote $ Fn String RawEdn (-> NsInfo)
@@ -3832,7 +3863,7 @@
                 match v
                   (:list xs)
                     .map xs $ fn (item)
-                      TestInfo :name (read-string item :name) :source $ edn-quote $ .unwrap (read-field item :code)
+                      TestInfo :name (read-string item :name) :source $ edn-quote $ require-field item :code
                   _ $ raise "|Expected tests as a List"
           :schema $ quote $ Fn (Option RawEdn)
             -> $ List TestInfo
@@ -3994,6 +4025,13 @@
               (:none) ([])
           :schema $ quote $ Fn RawEdn Tag
             -> $ List String
+        'require-field $ %{} 'CodeEntry
+          :code $ quote $ defn require-field (raw field)
+            match (read-field raw field)
+              (:some v) v
+              (:none)
+                raise $ str "|Missing required field: " field
+          :schema $ quote $ Fn RawEdn Tag (-> RawEdn)
         'resolve-leaf $ %{} 'CodeEntry
           :doc "|Resolves a symbol leaf inside `ns-info` to a definition id: qualified names, `:as` aliases, `:refer` names, same-namespace definitions, then calcit.core."
           :code $ quote $ defn resolve-leaf (namespaces ns-info leaf)
@@ -4222,8 +4260,10 @@
           :code $ quote $ defn sorted-values (m)
             -> m .keys .to-list
               .sort $ fn (a b) (.compare a b)
-              .map $ fn (k)
-                .unwrap $ .get m k
+              .flat-map $ fn (k)
+                match (.get m k)
+                  (:some v) ([] v)
+                  (:none) ([])
           :schema $ quote $ Fn (Map String V)
             -> $ List V
             :generics V
@@ -4304,7 +4344,9 @@
                       not $ edn-comment? node
                   if
                     = (.len exprs) 1
-                    decode-edn-node $ .unwrap $ .first exprs
+                    match (.first exprs)
+                      (:some expr) (decode-edn-node expr)
+                      (:none) (Result :err "|Expected a single Cirru EDN expression")
                     Result :err "|Expected a single Cirru EDN expression"
           :schema $ quote $ Fn String
             -> $ Result RawEdn String
