@@ -157,7 +157,7 @@
                           match child
                             (String _) false
                             (List _) true
-          :schema $ quote $ Fn app.types/CodeCtx CirruNode (List Number) Bool Tag Bool (-> respo.schema/Element)
+          :schema $ quote $ Fn app.types/CodeCtx CirruNode (List Number) Bool Tag Bool (-> respo.schema/Element) (:features :io)
         'render-leaf $ %{} 'CodeEntry
           :doc "|A leaf with its inferred type; symbols that resolve to a definition are links."
           :code $ quote $ defn render-leaf (ctx leaf path threaded?)
@@ -219,7 +219,7 @@
                       span
                         {} $ :class-name class-name
                         , label-el type-el
-          :schema $ quote $ Fn app.types/CodeCtx String (List Number) Bool (-> respo.schema/Element)
+          :schema $ quote $ Fn app.types/CodeCtx String (List Number) Bool (-> respo.schema/Element) (:features :io)
         'render-text-block $ %{} 'CodeEntry
           :doc "|Long or multi-line string as its own block: wrapped, with a line and character count and its inferred type, scrolling past 16 lines."
           :code $ quote $ defn render-text-block (leaf t)
@@ -236,7 +236,7 @@
                       (:some type-text) (str "| · " type-text)
                       (:none) |
                 div $ {} (:class-name style-text-body) (:inner-text text)
-          :schema $ quote $ Fn String (Option String) (-> respo.schema/Element)
+          :schema $ quote $ Fn String (Option String) (-> respo.schema/Element) (:features :io)
         'style-code $ %{} 'CodeEntry
           :code $ quote $ defstyle style-code
             {} $ |& $ {} (:font-family "|var(--font-code)") (:font-size 13) (:line-height |22px) (:color "|var(--code-plain)") (:padding "|4px 0 8px")
@@ -1193,7 +1193,7 @@
                         .concat path $ [] id
                         , child
                   span $ {}
-          :schema $ quote $ Fn app.types/Program Bool (Set String) (List String) String (-> respo.schema/Element)
+          :schema $ quote $ Fn app.types/Program Bool (Set String) (List String) String (-> respo.schema/Element) (:features :io)
         'comp-call-tree $ %{} 'CodeEntry
           :doc "|Collapsible call tree from a chosen root: an entry or the first open panel. Rows expand in place; ↗ opens the code."
           :code $ quote $ defcomp comp-call-tree (program prefs expanded tree-root)
@@ -1265,7 +1265,7 @@
                               .get (split-id id) 1
                               , id
                 , extra
-          :schema $ quote $ Fn app.types/Program app.types/Prefs String respo.schema/Element (-> respo.schema/Element)
+          :schema $ quote $ Fn app.types/Program app.types/Prefs String respo.schema/Element (-> respo.schema/Element) (:features :io)
         'comp-sunburst $ %{} 'CodeEntry
           :doc "|Canvas sunburst centred in the view: calls from the root, rings by depth and sized by source, or namespaces and their definitions. Clicking zooms; the corner card links to the code."
           :code $ quote $ defcomp comp-sunburst (program prefs tree-root mode)
@@ -1654,7 +1654,7 @@
                               not $ .empty? id
                             fn (id)
                               keyed-element id $ side-node program show-libs? open-ids changed toggled (:name entry) ([]) id
-          :schema $ quote $ Fn app.types/Program Bool (Set String) (Set String) (Set String) (-> respo.schema/Element)
+          :schema $ quote $ Fn app.types/Program Bool (Set String) (Set String) (Set String) (-> respo.schema/Element) (:features :io)
         'head-label $ %{} 'CodeEntry
           :doc "|Short kind label from a definition's leading leaf."
           :code $ quote $ defn head-label (head)
@@ -1735,7 +1735,7 @@
                         .concat path $ [] id
                         , child
                   span $ {}
-          :schema $ quote $ Fn app.types/Program Bool (Set String) (Set String) (Set String) String (List String) String (-> respo.schema/Element)
+          :schema $ quote $ Fn app.types/Program Bool (Set String) (Set String) (Set String) String (List String) String (-> respo.schema/Element) (:features :io)
         'style-check $ %{} 'CodeEntry
           :code $ quote $ defstyle style-check
             {}
@@ -2190,7 +2190,7 @@
                     d! $ Op :open next-idx target
               (:none)
                 span $ {} (:class-name style-meta-pill) (:inner-text name)
-          :schema $ quote $ Fn app.types/Program String Number String (-> respo.schema/Element)
+          :schema $ quote $ Fn app.types/Program String Number String (-> respo.schema/Element) (:features :io)
         'render-shape-text $ %{} 'CodeEntry
           :code $ quote $ defn render-shape-text (program ns-name next-idx text class-name)
             let
@@ -2216,7 +2216,7 @@
                         (:none)
                           span $ {} $ :inner-text (:text seg)
                 span $ {} (:class-name class-name) (:inner-text text)
-          :schema $ quote $ Fn app.types/Program String Number String String (-> respo.schema/Element)
+          :schema $ quote $ Fn app.types/Program String Number String String (-> respo.schema/Element) (:features :io)
         'style-badge $ %{} 'CodeEntry
           :code $ quote $ defstyle style-badge
             {} $ |& $ {} (:font-size 11) (:padding "|0 6px") (:margin-left 8) (:border-radius "|var(--radius-chip)") (:color "|var(--text-2)") (:background-color "|var(--surface-2)") (:font-family "|var(--font-code)") (:flex-shrink 0)
