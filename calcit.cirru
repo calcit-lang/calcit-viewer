@@ -57,7 +57,7 @@
             div
               {} $ :class-name style-code
               render-expr ctx (code->tree code) ([]) false :block false
-          :schema $ quote $ Fn app.types/CodeCtx CirruNode (-> respo.schema/Component)
+          :schema $ quote $ Fn app.types/CodeCtx CirruNode (-> respo.schema/Component) (:features :io :state)
         'leaf-class $ %{} 'CodeEntry
           :doc "|Syntax colour of a leaf by its text, following the Calcit editor: call heads, tags, strings, numbers and literals."
           :code $ quote $ defn leaf-class (leaf head?)
@@ -410,7 +410,7 @@
                       Fn Op $ -> Unit
                       -> Unit
                     d! $ Op :truncate idx
-          :schema $ quote $ Fn (List String) Number (-> respo.schema/Component)
+          :schema $ quote $ Fn (List String) Number (-> respo.schema/Component) (:features :io :state)
         'comp-code-panels $ %{} 'CodeEntry
           :code $ quote $ defn comp-code-panels (store program)
             let
@@ -428,7 +428,7 @@
                           :inline-types? prefs
                           = idx $ :active store
                           .includes? (:collapsed store) id
-          :schema $ quote $ Fn app.types/Store app.types/Program (-> respo.schema/NodeValue) (:features :state)
+          :schema $ quote $ Fn app.types/Store app.types/Program (-> respo.schema/NodeValue) (:features :io :state)
         'comp-container $ %{} 'CodeEntry
           :doc "|Root layout: navigation, toolbar, the current view and the status bar."
           :code $ quote $ defcomp comp-container (store)
@@ -485,7 +485,7 @@
         'comp-empty $ %{} 'CodeEntry
           :code $ quote $ defcomp comp-empty ()
             span $ {}
-          :schema $ quote $ Fn (-> respo.schema/Component)
+          :schema $ quote $ Fn (-> respo.schema/Component) (:features :io :state)
         'comp-empty-stack $ %{} 'CodeEntry (:doc "|Shown when no panel is open.")
           :code $ quote $ defcomp comp-empty-stack ()
             div
@@ -502,7 +502,7 @@
                     Fn Op $ -> Unit
                     -> Unit
                   d! $ Op :palette-open
-          :schema $ quote $ Fn (-> respo.schema/Component)
+          :schema $ quote $ Fn (-> respo.schema/Component) (:features :io :state)
         'comp-mode-banner $ %{} 'CodeEntry
           :doc "|Subtle banner shown in Snapshot mode explaining the difference from full IR mode."
           :code $ quote $ defcomp comp-mode-banner (program)
@@ -515,7 +515,7 @@
                 span $ {} $ :inner-text "|Source, docs, declared schemas, tests, project deps · Run"
                 span $ {} (:class-name style-mode-code) (:inner-text "|calcit calcit.cirru ir --sources-only")
                 span $ {} $ :inner-text "|for full inferred types."
-          :schema $ quote $ Fn app.types/Program (-> respo.schema/Component)
+          :schema $ quote $ Fn app.types/Program (-> respo.schema/Component) (:features :io :state)
         'comp-palette $ %{} 'CodeEntry
           :doc "|Quick open: fuzzy search over definitions. Enter opens from here, Shift+Enter adds to the right, Esc closes."
           :code $ quote $ defcomp comp-palette (program query idx)
@@ -586,7 +586,7 @@
                   div
                     {} $ :class-name style-palette-hint
                     <> "|↑↓ select · Enter open · Shift+Enter add to the right · Esc close"
-          :schema $ quote $ Fn app.types/Program String Number (-> respo.schema/Component)
+          :schema $ quote $ Fn app.types/Program String Number (-> respo.schema/Component) (:features :io :state)
         'comp-remote-input $ %{} 'CodeEntry
           :doc "|Input and action button for loading a GitHub repo or raw calcit.cirru URL."
           :code $ quote $ defcomp comp-remote-input (remote-input compact?)
@@ -639,7 +639,7 @@
                   :style $ {} $ :width |62%
                 div $ {} (:class-name style-skeleton-line)
                   :style $ {} $ :width |35%
-          :schema $ quote $ Fn String (-> respo.schema/Component)
+          :schema $ quote $ Fn String (-> respo.schema/Component) (:features :io :state)
         'comp-statusbar $ %{} 'CodeEntry
           :doc "|File actions, file facts and shortcut hints along the bottom edge."
           :code $ quote $ defcomp comp-statusbar (store)
@@ -745,7 +745,7 @@
                       Fn Op $ -> Unit
                       -> Unit
                     d! $ Op :toggle-inline-types
-          :schema $ quote $ Fn app.types/Store (-> respo.schema/Component)
+          :schema $ quote $ Fn app.types/Store (-> respo.schema/Component) (:features :io :state)
         'comp-view-tabs $ %{} 'CodeEntry
           :code $ quote $ defcomp comp-view-tabs (view)
             keyed->
@@ -763,7 +763,7 @@
                           Fn Op $ -> Unit
                           -> Unit
                         d! $ Op :view tag
-          :schema $ quote $ Fn Tag (-> respo.schema/Component)
+          :schema $ quote $ Fn Tag (-> respo.schema/Component) (:features :io :state)
         'comp-watch $ %{} 'CodeEntry
           :doc "|Watching controls; only shown where the File System Access API exists."
           :code $ quote $ defcomp comp-watch (store)
@@ -1222,7 +1222,7 @@
                     {} $ :class-name style-tree
                     comp-call-node program show-libs? (.include expanded root) ([]) root
                   div $ {} (:class-name style-graph-hint) (:inner-text "|Pick a root above.")
-          :schema $ quote $ Fn app.types/Program app.types/Prefs (Set String) (Option String) (-> respo.schema/Component)
+          :schema $ quote $ Fn app.types/Program app.types/Prefs (Set String) (Option String) (-> respo.schema/Component) (:features :io :state)
         'comp-root-picker $ %{} 'CodeEntry
           :doc "|Choose the structure root among the program entries and the first open panel; extra controls go on the right."
           :code $ quote $ defn comp-root-picker (program prefs root extra)
@@ -1294,7 +1294,7 @@
                   :inner-text "|Click a ring to zoom in, the centre to go up. The card in the corner opens the code."
                 div $ {} (:class-name style-sun-host) (:data-sunburst json)
                   :data-depth $ if (= mode :namespaces) |2 |6
-          :schema $ quote $ Fn app.types/Program app.types/Prefs (Option String) Tag (-> respo.schema/Component)
+          :schema $ quote $ Fn app.types/Program app.types/Prefs (Option String) Tag (-> respo.schema/Component) (:features :io :state)
         'expand-keys $ %{} 'CodeEntry
           :doc "|Call tree row keys to expand `depth` levels below `id`, stopping at definitions already on the path."
           :code $ quote $ defn expand-keys (program show-libs? path id depth)
@@ -1536,7 +1536,7 @@
                     not $ .empty? $ :entries program
                   comp-side-tree program (:show-libs? prefs) open-ids changed side-toggled
                   comp-nav-results program visible query open-ids changed toggled
-          :schema $ quote $ Fn app.types/Program app.types/Prefs (Set String) (Set String) (Set String) (-> respo.schema/Component)
+          :schema $ quote $ Fn app.types/Program app.types/Prefs (Set String) (Set String) (Set String) (-> respo.schema/Component) (:features :io :state)
         'comp-nav-def $ %{} 'CodeEntry
           :doc "|One definition row; the dot shows how much of its source types still mention Dynamic."
           :code $ quote $ defcomp comp-nav-def (info open? changed?)
@@ -1566,7 +1566,7 @@
                   :inner-text $ :name info
                 span $ {} (:class-name style-kind)
                   :inner-text $ head-label $ :head info
-          :schema $ quote $ Fn DefInfo Bool Bool (-> respo.schema/Component)
+          :schema $ quote $ Fn DefInfo Bool Bool (-> respo.schema/Component) (:features :io :state)
         'comp-nav-ns $ %{} 'CodeEntry
           :doc "|A namespace header that folds its definitions; namespaces start folded, and those with open or matching definitions open."
           :code $ quote $ defn comp-nav-ns (ns-info defs open? open-ids changed)
@@ -1597,7 +1597,7 @@
                         .includes? open-ids $ :id info
                         .includes? changed $ :id info
                 span $ {}
-          :schema $ quote $ Fn NsInfo (List DefInfo) Bool (Set String) (Set String) (-> respo.schema/Element)
+          :schema $ quote $ Fn NsInfo (List DefInfo) Bool (Set String) (Set String) (-> respo.schema/Element) (:features :io :state)
         'comp-nav-results $ %{} 'CodeEntry
           :doc "|Search mode: definitions whose id contains the query, grouped by namespace."
           :code $ quote $ defn comp-nav-results (program visible query open-ids changed toggled)
@@ -1625,7 +1625,7 @@
                                 .includes? open-ids $ :id info
                             open? $ not= default-open? $ .includes? toggled (:name ns-info)
                           comp-nav-ns ns-info defs open? open-ids changed
-          :schema $ quote $ Fn app.types/Program (List NsInfo) String (Set String) (Set String) (Set String) (-> respo.schema/Element)
+          :schema $ quote $ Fn app.types/Program (List NsInfo) String (Set String) (Set String) (Set String) (-> respo.schema/Element) (:features :io :state)
         'comp-side-tree $ %{} 'CodeEntry
           :doc "|Call tree from every program entry: init and reload roots start open, other rows open on the arrow; clicking a name opens it as the first panel."
           :code $ quote $ defn comp-side-tree (program show-libs? open-ids changed toggled)
@@ -1869,7 +1869,7 @@
                   if (.empty? calls) (comp-empty) (comp-def-list program |Calls calls next-idx)
                   if (.empty? callers) (comp-empty) (comp-def-list program |Callers callers next-idx)
                   if (.empty? referenced-by) (comp-empty) (comp-def-list program "|Referenced By" referenced-by next-idx)
-          :schema $ quote $ Fn app.types/Program app.types/DefInfo Number (-> respo.schema/Component)
+          :schema $ quote $ Fn app.types/Program app.types/DefInfo Number (-> respo.schema/Component) (:features :io :state)
         'comp-def-list $ %{} 'CodeEntry
           :doc "|Definitions as two-line cards: the namespace small and muted above, the name below; ids missing from the program are not clickable."
           :code $ quote $ defcomp comp-def-list (program title ids next-idx)
@@ -1899,11 +1899,11 @@
                           :inner-text $ .unwrap-or (.get parts 0) |
                         div $ {} (:class-name style-ref-name)
                           :inner-text $ .unwrap-or (.get parts 1) id
-          :schema $ quote $ Fn app.types/Program String (List String) Number (-> respo.schema/Component)
+          :schema $ quote $ Fn app.types/Program String (List String) Number (-> respo.schema/Component) (:features :io :state)
         'comp-empty $ %{} 'CodeEntry
           :code $ quote $ defcomp comp-empty ()
             span $ {}
-          :schema $ quote $ Fn (-> respo.schema/Component)
+          :schema $ quote $ Fn (-> respo.schema/Component) (:features :io :state)
         'comp-meta-pills $ %{} 'CodeEntry
           :doc "|Renders the definition layer badge and effect pills when present."
           :code $ quote $ defcomp comp-meta-pills (info)
@@ -1930,7 +1930,7 @@
                           label $ if (.starts-with? feat |:) feat $ str |: feat
                         keyed-element (str i |: label)
                           span $ {} (:class-name style-effect-pill) (:inner-text label) (:title "|Declared/inferred effect")
-          :schema $ quote $ Fn app.types/DefInfo (-> respo.schema/Component)
+          :schema $ quote $ Fn app.types/DefInfo (-> respo.schema/Component) (:features :io :state)
         'comp-panel $ %{} 'CodeEntry
           :doc "|One definition: signature, doc, source with types, and its references in both directions."
           :code $ quote $ defcomp comp-panel (program idx id changed? inline-types? active? collapsed?)
@@ -1950,7 +1950,7 @@
                     .get (split-id id) 1
                     , id
               comp-panel-body program idx id changed? inline-types? active?
-          :schema $ quote $ Fn app.types/Program Number String Bool Bool Bool Bool (-> respo.schema/Component) (:features :state)
+          :schema $ quote $ Fn app.types/Program Number String Bool Bool Bool Bool (-> respo.schema/Component) (:features :io :state)
         'comp-panel-body $ %{} 'CodeEntry
           :code $ quote $ defn comp-panel-body (program idx id changed? inline-types? active?)
             match (lookup-def program id)
@@ -2007,7 +2007,7 @@
                         comp-call-relations program info $ inc idx
                         comp-def-list program |Uses (:deps info) (inc idx)
                         comp-def-list program "|Used by" users $ inc idx
-          :schema $ quote $ Fn app.types/Program Number String Bool Bool Bool (-> respo.schema/Element) (:features :state)
+          :schema $ quote $ Fn app.types/Program Number String Bool Bool Bool (-> respo.schema/Element) (:features :io :state)
         'comp-panel-header $ %{} 'CodeEntry
           :code $ quote $ defcomp comp-panel-header (idx id head changed?)
             let
@@ -2041,7 +2041,7 @@
                       Fn Op $ -> Unit
                       -> Unit
                     d! $ Op :close idx
-          :schema $ quote $ Fn Number String String Bool (-> respo.schema/Component)
+          :schema $ quote $ Fn Number String String Bool (-> respo.schema/Component) (:features :io :state)
         'comp-signature $ %{} 'CodeEntry
           :doc "|Declared schema and the type the compiler uses; Dynamic is highlighted."
           :code $ quote $ defcomp comp-signature (info)
@@ -2067,7 +2067,7 @@
                       row |type text
                   (:none)
                     span $ {}
-          :schema $ quote $ Fn app.types/DefInfo (-> respo.schema/Component)
+          :schema $ quote $ Fn app.types/DefInfo (-> respo.schema/Component) (:features :io :state)
         'comp-tests $ %{} 'CodeEntry
           :doc "|Tests attached to the definition, each with its name and code; symbols link like in the source, without recorded types."
           :code $ quote $ defn comp-tests (ctx tests)
@@ -2089,7 +2089,7 @@
                         comp-code
                           assoc ctx :types $ {}
                           :source test
-          :schema $ quote $ Fn CodeCtx (List TestInfo) (-> respo.schema/Element)
+          :schema $ quote $ Fn CodeCtx (List TestInfo) (-> respo.schema/Element) (:features :io :state)
         'comp-type-meta $ %{} 'CodeEntry
           :doc "|Compact section showing implemented traits, trait implementors, and nominal shape when present."
           :code $ quote $ defcomp comp-type-meta (program info next-idx)
@@ -2146,7 +2146,7 @@
                                     .empty? $ :detail item
                                     span $ {}
                                     render-shape-text program ns-name next-idx (:detail item) style-shape-detail
-          :schema $ quote $ Fn app.types/Program app.types/DefInfo Number (-> respo.schema/Component)
+          :schema $ quote $ Fn app.types/Program app.types/DefInfo Number (-> respo.schema/Component) (:features :io :state)
         'layer-pill-class $ %{} 'CodeEntry
           :code $ quote $ defn layer-pill-class (layer)
             cond
@@ -2465,7 +2465,7 @@
                         -> Unit
                       d! $ Op :toggle-prompt
               pre $ {} (:class-name style-preview) (:inner-text text)
-          :schema $ quote $ Fn String app.types/Prefs Number (-> respo.schema/Component) (:features :js-ffi)
+          :schema $ quote $ Fn String app.types/Prefs Number (-> respo.schema/Component) (:features :io :js-ffi :state)
         'style-copied $ %{} 'CodeEntry
           :code $ quote $ defstyle style-copied
             {} $ |& $ {} (:font-size 12) (:color "|var(--ok)")
