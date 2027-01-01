@@ -411,6 +411,43 @@ test('URL query deep-linking opens requested ns/def with graceful fallback and s
     assert.equal(load_from_query_$x_(fallbackRun.d), true);
     await new Promise((resolve) => setTimeout(resolve, 20));
     assert.deepEqual(toArray(field(field(fallbackRun.get(), t.prefs), t.stack)), ['app.main/main!']);
+
+    // 4. ?repo=...&path=fighters/calcit/calcit.cirru loads the relative subpath and preserves &path= on sync.
+    const pathSeen = [];
+    globalThis.fetch = async (url) => {
+      pathSeen.push(url);
+      return { ok: true, status: 200, text: async () => multiNsIr };
+    };
+    const pathReplaced = [];
+    const pathLoc = {
+      pathname: '/calcit-viewer/',
+      search: '?repo=HerringtonDarkholme/leaderboards&path=fighters/calcit/calcit.cirru&ns=app.schema&def=parse-server-op',
+      hash: '',
+    };
+    globalThis.window = {
+      location: pathLoc,
+      history: {
+        replaceState: (_state, _title, nextUrl) => {
+          pathReplaced.push(nextUrl);
+          const qIdx = nextUrl.indexOf('?');
+          pathLoc.search = qIdx >= 0 ? nextUrl.slice(qIdx) : '';
+        },
+      },
+    };
+    const pathRun = collect(store);
+    assert.equal(load_from_query_$x_(pathRun.d), true);
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    assert.deepEqual(pathSeen, [
+      'https://raw.githubusercontent.com/HerringtonDarkholme/leaderboards/main/fighters/calcit/calcit.cirru',
+    ]);
+    assert.equal(field(pathRun.get(), t['file-name']), 'HerringtonDarkholme/leaderboards/fighters/calcit/calcit.cirru');
+    assert.deepEqual(toArray(field(field(pathRun.get(), t.prefs), t.stack)), ['app.schema/parse-server-op']);
+
+    pathRun.d(clt._PCT__$o__$o_(Op, t.focus, 'app.main/main!'));
+    sync_url_target_$x_(field(pathRun.get(), t['file-name']), active_def_id(pathRun.get()));
+    assert.deepEqual(pathReplaced, [
+      '/calcit-viewer/?repo=HerringtonDarkholme/leaderboards&path=fighters/calcit/calcit.cirru&ns=app.main&def=main!',
+    ]);
   } finally {
     if (savedWindow === undefined) delete globalThis.window;
     else globalThis.window = savedWindow;

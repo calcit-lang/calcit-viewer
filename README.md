@@ -7,6 +7,8 @@ Demo: https://repo.calcit-lang.org/calcit-viewer/
 
 Browse this repository's `calcit.cirru` online in <a href="https://repo.calcit-lang.org/calcit-viewer/?repo=calcit-lang/calcit-viewer" target="_blank" rel="noopener noreferrer">Calcit Viewer</a>.
 
+Subdirectory / multi-snapshot repositories can also specify a relative path with `?repo=<owner>/<repo>&path=<relative/path.cirru>` (or `?repo=<owner>/<repo>@<ref>&path=<relative/path.cirru>`, or inline `?repo=<owner>/<repo>/<relative/path.cirru>`). Directories without a `.cirru` suffix default to `calcit.cirru`.
+
 ### 当前工具链与使用者影响
 
 CLI 与 `@calcit/procs` 使用正式 **0.78.0**，模块依赖通过 `caps 0.2.1` 锁定至 Respo **0.20.25**、UI **0.16.27**、Markdown **0.9.29**、Feather **0.6.32** 与 JS FFI **0.2.55**。浏览器标签页 favicon 改为透明底白色描边的 Calcit 双 C 图案（`assets/favicon.svg` + `assets/favicon.png` 回退），在浅色、深色与彩色标签栏下均保持清晰可见。现有 IR 和 Snapshot 打开方式（含 `?repo=<owner>/<repo>` 与 `?url=...` 远程加载）保持不变。

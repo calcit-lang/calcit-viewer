@@ -595,7 +595,7 @@
               input $ {}
                 :class-name $ if compact? style-remote-compact-input style-remote-input
                 :value remote-input
-                :placeholder $ if compact? "|owner/repo or raw URL" "|owner/repo, owner/repo@ref, or raw URL"
+                :placeholder $ if compact? "|owner/repo or raw URL" "|owner/repo[/path], owner/repo@ref[/path], or raw URL"
                 :on-input $ fn (e d!)
                   fn-type $ Fn respo.schema/RespoEvent
                     Fn Op $ -> Unit
@@ -827,7 +827,7 @@
                         watch! d!
                     span $ {}
                 comp-remote-input remote-input false
-                comp-md-block "|Generate the file in your project, then open `js-out/program-ir.cirru`:\n\n```bash\ncalcit calcit.cirru ir --sources-only\n```\n\nOr paste a GitHub repo (`owner/repo`, `owner/repo@ref`) or raw URL above to inspect its `calcit.cirru` Snapshot directly (source, docs, declared schemas, tests, project deps)." $ {} $ :class-name style-welcome-md
+                comp-md-block "|Generate the file in your project, then open `js-out/program-ir.cirru`:\n\n```bash\ncalcit calcit.cirru ir --sources-only\n```\n\nOr paste a GitHub repo (`owner/repo`, `owner/repo@ref`, `owner/repo/path/to/file.cirru`) or raw URL above to inspect its Snapshot directly (source, docs, declared schemas, tests, project deps)." $ {} $ :class-name style-welcome-md
           :schema $ quote $ Fn String (-> respo.schema/Component) (:features :io :js-ffi :state)
         'style-app $ %{} 'CodeEntry
           :code $ quote $ defstyle style-app
@@ -2573,13 +2573,21 @@
             let
                 read-fn $ js-cast read_url_search $ Fn (-> String) (:features :js-ffi)
                 query $ parse-url-query $ read-fn
-              match (url-query-spec query)
-                (:some spec)
-                  do
-                    d! $ Op :remote-input spec
-                    load-remote-with-target! spec (:ns query) (:def query) d!
+              match (:repo query)
+                (:some repo)
+                  let
+                      display-spec $ combine-repo-and-path repo $ :path query
+                    d! $ Op :remote-input display-spec
+                    load-remote-query! repo (:path query) display-spec (:ns query) (:def query) d!
                     , true
-                (:none) false
+                (:none)
+                  match (:url query)
+                    (:some url)
+                      do
+                        d! $ Op :remote-input url
+                        load-remote-with-target! url (:ns query) (:def query) d!
+                        , true
+                    (:none) false
           :schema $ quote $ Fn
             Fn Op (-> Unit) (:features :io :js-ffi :state)
             -> Bool
@@ -2591,12 +2599,12 @@
             Fn Op (-> Unit) (:features :io :js-ffi :state)
             -> Unit
             :features :io :js-ffi :state
-        'load-remote-with-target! $ %{} 'CodeEntry
-          :doc "|Fetches a remote GitHub repo or raw URL and focuses the requested ns/def target after loading."
-          :code $ quote $ defn load-remote-with-target! (spec target-ns target-def d!)
+        'load-remote-query! $ %{} 'CodeEntry
+          :doc "|Fetches a remote GitHub repo (with optional relative path) or raw URL and focuses the requested ns/def target."
+          :code $ quote $ defn load-remote-query! (spec opt-path display-name target-ns target-def d!)
             let
                 trimmed $ .trim spec
-              match (normalize-remote-urls trimmed)
+              match (normalize-remote-urls-with-path trimmed opt-path)
                 (:err message)
                   d! $ Op :error message
                 (:ok urls)
@@ -2606,12 +2614,22 @@
                         Fn String (-> Unit) (:features :io :js-ffi :state)
                         -> Unit
                         :features :js-ffi
-                    d! $ Op :loading trimmed
+                    d! $ Op :loading display-name
                     f (.join-string urls &newline)
-                      fn (text _url) (load-text-with-target! text trimmed target-ns target-def d!)
+                      fn (text _url) (load-text-with-target! text display-name target-ns target-def d!)
                       fn (message)
                         d! $ Op :error message
             , &unit
+          :schema $ quote $ Fn String (Option String) String (Option String) (Option String)
+            Fn Op (-> Unit) (:features :io :js-ffi :state)
+            -> Unit
+            :features :io :js-ffi :state
+        'load-remote-with-target! $ %{} 'CodeEntry
+          :doc "|Fetches a remote GitHub repo or raw URL and focuses the requested ns/def target after loading."
+          :code $ quote $ defn load-remote-with-target! (spec target-ns target-def d!)
+            let
+                trimmed $ .trim spec
+              load-remote-query! trimmed None trimmed target-ns target-def d!
           :schema $ quote $ Fn String (Option String) (Option String)
             Fn Op (-> Unit) (:features :io :js-ffi :state)
             -> Unit
@@ -2777,7 +2795,7 @@
         :code $ quote $ ns app.loader
           :require
             app.types :refer $ Op
-            app.program :refer $ try-parse-program normalize-remote-urls parse-url-query url-query-spec resolve-query-target build-target-query
+            app.program :refer $ try-parse-program normalize-remote-urls normalize-remote-urls-with-path combine-repo-and-path parse-url-query url-query-spec resolve-query-target build-target-query
             js-ffi.browser :as browser
             js-ffi.shared :as shared
             js-ffi.contract :refer $ expect-string expect-bool
@@ -2971,56 +2989,68 @@
           :code $ quote $ defn build-target-query (current-search file-name target-id)
             let
                 query $ parse-url-query current-search
-                matched $ match (:repo query)
+                base-opt $ match (:repo query)
                   (:some repo)
-                    if (= repo file-name)
-                      Some $ [] |repo repo
+                    if
+                      =
+                        combine-repo-and-path repo $ :path query
+                        , file-name
+                      Some $ match (:path query)
+                        (:some p)
+                          str |?repo= (encode-query-part repo) |&path= $ encode-query-part p
+                        (:none)
+                          str |?repo= $ encode-query-part repo
                       , None
                   (:none)
                     match (:url query)
                       (:some url)
                         if (= url file-name)
-                          Some $ [] |url url
+                          Some $ str |?url= $ encode-query-part url
                           , None
                       (:none) None
-              match matched
+              match base-opt
                 (:none) None
-                (:some pair)
-                  let
-                      param-key $ .unwrap-or (.get pair 0) |repo
-                      spec $ .unwrap-or (.get pair 1) |
-                      base $ str |? param-key |= $ encode-query-part spec
-                    match target-id
-                      (:none) (Some base)
-                      (:some id)
-                        let
-                            parts $ split-id id
-                            ns-name $ .unwrap-or (.get parts 0) |
-                            def-name $ .unwrap-or (.get parts 1) |
-                          cond
-                              and
-                                not $ .empty? ns-name
-                                not $ .empty? def-name
-                              Some $ str base |&ns= (encode-query-part ns-name) |&def= $ encode-query-part def-name
-                            (not (.empty? ns-name))
-                              Some $ str base |&ns= $ encode-query-part ns-name
-                            true $ Some base
+                (:some base)
+                  match target-id
+                    (:none) (Some base)
+                    (:some id)
+                      let
+                          parts $ split-id id
+                          ns-name $ .unwrap-or (.get parts 0) |
+                          def-name $ .unwrap-or (.get parts 1) |
+                        cond
+                            and
+                              not $ .empty? ns-name
+                              not $ .empty? def-name
+                            Some $ str base |&ns= (encode-query-part ns-name) |&def= $ encode-query-part def-name
+                          (not (.empty? ns-name))
+                            Some $ str base |&ns= $ encode-query-part ns-name
+                          true $ Some base
           :schema $ quote $ Fn String String (Option String)
             -> $ Option String
-          :tests $ [] $ %{} 'TestEntry (:name |builds-synced-query-for-remote-only)
-            :code $ quote $ do
-              assert=
-                Some |?repo=TopixIM/copyboard&ns=app.schema&def=parse-server-op
-                build-target-query |?repo=TopixIM/copyboard |TopixIM/copyboard $ Some |app.schema/parse-server-op
-              assert=
-                Some |?repo=TopixIM/copyboard&ns=app.main&def=code-%3Etree
-                build-target-query |?repo=TopixIM/copyboard&ns=app.old&def=x |TopixIM/copyboard $ Some |app.main/code->tree
-              assert= (Some |?repo=TopixIM/copyboard) (build-target-query |?repo=TopixIM/copyboard&ns=app.schema&def=x |TopixIM/copyboard None)
-              assert=
-                Some |?url=https://example.com/calcit.cirru&ns=app.main&def=main!
-                build-target-query |?url=https://example.com/calcit.cirru |https://example.com/calcit.cirru $ Some |app.main/main!
-              assert= None $ build-target-query |?repo=TopixIM/copyboard |local.cirru $ Some |app.main/main!
-              assert= None $ build-target-query | |local.cirru $ Some |app.main/main!
+          :tests $ []
+            %{} 'TestEntry (:name |builds-synced-query-for-remote-only)
+              :code $ quote $ do
+                assert=
+                  Some |?repo=TopixIM/copyboard&ns=app.schema&def=parse-server-op
+                  build-target-query |?repo=TopixIM/copyboard |TopixIM/copyboard $ Some |app.schema/parse-server-op
+                assert=
+                  Some |?repo=TopixIM/copyboard&ns=app.main&def=code-%3Etree
+                  build-target-query |?repo=TopixIM/copyboard&ns=app.old&def=x |TopixIM/copyboard $ Some |app.main/code->tree
+                assert= (Some |?repo=TopixIM/copyboard) (build-target-query |?repo=TopixIM/copyboard&ns=app.schema&def=x |TopixIM/copyboard None)
+                assert=
+                  Some |?url=https://example.com/calcit.cirru&ns=app.main&def=main!
+                  build-target-query |?url=https://example.com/calcit.cirru |https://example.com/calcit.cirru $ Some |app.main/main!
+                assert= None $ build-target-query |?repo=TopixIM/copyboard |local.cirru $ Some |app.main/main!
+                assert= None $ build-target-query | |local.cirru $ Some |app.main/main!
+            %{} 'TestEntry (:name |preserves-path-param)
+              :code $ quote $ do
+                assert=
+                  Some |?repo=HerringtonDarkholme/leaderboards&path=fighters/calcit/calcit.cirru&ns=arena.main&def=main!
+                  build-target-query |?repo=HerringtonDarkholme/leaderboards&path=fighters/calcit/calcit.cirru |HerringtonDarkholme/leaderboards/fighters/calcit/calcit.cirru $ Some |arena.main/main!
+                assert=
+                  Some |?repo=HerringtonDarkholme/leaderboards&path=fighters/calcit/calcit.cirru
+                  build-target-query |?repo=HerringtonDarkholme/leaderboards&path=fighters/calcit/calcit.cirru&ns=arena.main&def=main! |HerringtonDarkholme/leaderboards/fighters/calcit/calcit.cirru None
         'cirru-leaves $ %{} 'CodeEntry
           :doc "|All leaf texts in a Cirru tree, in reading order."
           :code $ quote $ defn cirru-leaves (tree)
@@ -3044,6 +3074,16 @@
                     [] $ :id info
           :schema $ quote $ Fn (Map String NsInfo)
             -> $ Map String $ List String
+        'combine-repo-and-path $ %{} 'CodeEntry
+          :doc "|Combines a repo spec with an optional relative path for display and file-name matching."
+          :code $ quote $ defn combine-repo-and-path (repo opt-path)
+            match opt-path
+              (:none) repo
+              (:some raw-path)
+                let
+                    cleaned $ strip-slashes raw-path
+                  if (.empty? cleaned) repo $ str repo |/ cleaned
+          :schema $ quote $ Fn String (Option String) (-> String)
         'decode-edn-list $ %{} 'CodeEntry
           :code $ quote $ defn decode-edn-list (items)
             let
@@ -3363,73 +3403,7 @@
           :schema $ quote $ Fn String (-> String)
         'normalize-remote-urls $ %{} 'CodeEntry
           :doc "|Normalizes owner/repo, owner/repo@ref, GitHub URLs, or raw URLs into candidate raw fetch URLs."
-          :code $ quote $ defn normalize-remote-urls (raw)
-            let
-                trimmed $ .trim raw
-              cond
-                  .empty? trimmed
-                  Result :err "|Enter a GitHub repo (owner/repo) or a raw URL."
-                (or (.starts-with? trimmed |https://github.com/) (.starts-with? trimmed |http://github.com/))
-                  let
-                      prefix-len $ if (.starts-with? trimmed |https://github.com/) 19 18
-                      cleaned $ strip-query-hash $ .slice trimmed prefix-len None
-                      segs $ .filter (.split cleaned |/)
-                        fn (s)
-                          not $ .empty? s
-                    if
-                      < (.len segs) 2
-                      Result :err "|Expected a GitHub repository URL with owner and repo."
-                      let
-                          owner $ .unwrap-or (.get segs 0) |
-                          repo $ strip-suffix
-                            .unwrap-or (.get segs 1) |
-                            , |.git
-                          base $ str |https://raw.githubusercontent.com/ owner |/ repo |/
-                          kind $ .unwrap-or (.get segs 2) |
-                        cond
-                            = (.len segs) 2
-                            Result :ok $ [] (str base |main/calcit.cirru) (str base |master/calcit.cirru)
-                          (and (= kind |tree) (>= (.len segs) 4))
-                            let
-                                tail $ .join-string (.slice segs 3 None) |/
-                                path $ if (.ends-with? tail |.cirru) tail $ str tail |/calcit.cirru
-                              Result :ok $ [] $ str base path
-                          (and (= kind |blob) (>= (.len segs) 5))
-                            let
-                                tail $ .join-string (.slice segs 3 None) |/
-                              Result :ok $ [] $ str base tail
-                          true $ Result :err "|Unsupported GitHub URL; use a repo, tree, blob, or raw URL."
-                (or (.starts-with? trimmed |https://) (.starts-with? trimmed |http://))
-                  Result :ok $ [] trimmed
-                true $ let
-                    segs $ .split trimmed |/
-                  if
-                    or
-                      not= (.len segs) 2
-                      .includes? trimmed "| "
-                    Result :err "|Expected owner/repo, owner/repo@ref, or an https:// URL."
-                    let
-                        owner $ .unwrap-or (.get segs 0) |
-                        repo-part $ .unwrap-or (.get segs 1) |
-                      if
-                        or (.empty? owner) (.empty? repo-part)
-                        Result :err "|Expected owner/repo, owner/repo@ref, or an https:// URL."
-                        match (.find-index repo-part |@)
-                          (:some idx)
-                            let
-                                repo $ strip-suffix
-                                  .slice repo-part 0 $ Some idx
-                                  , |.git
-                                git-ref $ .slice repo-part (inc idx) None
-                              if
-                                or (.empty? repo) (.empty? git-ref)
-                                Result :err "|Expected owner/repo@ref with a non-empty ref."
-                                Result :ok $ [] $ str |https://raw.githubusercontent.com/ owner |/ repo |/ git-ref |/calcit.cirru
-                          (:none)
-                            let
-                                repo $ strip-suffix repo-part |.git
-                              if (.empty? repo) (Result :err "|Expected owner/repo with a non-empty repo name.")
-                                Result :ok $ [] (str |https://raw.githubusercontent.com/ owner |/ repo |/main/calcit.cirru) (str |https://raw.githubusercontent.com/ owner |/ repo |/master/calcit.cirru)
+          :code $ quote $ defn normalize-remote-urls (raw) (normalize-remote-urls-with-path raw None)
           :schema $ quote $ Fn String
             -> $ Result (List String) String
           :tests $ []
@@ -3464,6 +3438,167 @@
                     (:err _) true
                     (:ok _) false
                   , true
+            %{} 'TestEntry (:name |shorthand-subpath)
+              :code $ quote $ do
+                assert=
+                  normalize-remote-urls |HerringtonDarkholme/leaderboards/fighters/calcit/calcit.cirru
+                  Result :ok $ [] |https://raw.githubusercontent.com/HerringtonDarkholme/leaderboards/main/fighters/calcit/calcit.cirru |https://raw.githubusercontent.com/HerringtonDarkholme/leaderboards/master/fighters/calcit/calcit.cirru
+                assert=
+                  normalize-remote-urls |HerringtonDarkholme/leaderboards/fighters/calcit
+                  Result :ok $ [] |https://raw.githubusercontent.com/HerringtonDarkholme/leaderboards/main/fighters/calcit/calcit.cirru |https://raw.githubusercontent.com/HerringtonDarkholme/leaderboards/master/fighters/calcit/calcit.cirru
+                assert=
+                  normalize-remote-urls |calcit-lang/leaderboards@calcit-0.84.0/fighters/calcit/jobs/shapes.cirru
+                  Result :ok $ [] |https://raw.githubusercontent.com/calcit-lang/leaderboards/calcit-0.84.0/fighters/calcit/jobs/shapes.cirru
+                assert=
+                  match (normalize-remote-urls |owner/repo/../secret.cirru)
+                    (:err _) true
+                    (:ok _) false
+                  , true
+        'normalize-remote-urls-with-path $ %{} 'CodeEntry
+          :doc "|Normalizes owner/repo, owner/repo@ref, optional relative path, GitHub URLs, or raw URLs into candidate raw fetch URLs."
+          :code $ quote $ defn normalize-remote-urls-with-path (raw opt-path)
+            let
+                trimmed $ .trim raw
+              cond
+                  .empty? trimmed
+                  Result :err "|Enter a GitHub repo (owner/repo) or a raw URL."
+                (or (.starts-with? trimmed |https://github.com/) (.starts-with? trimmed |http://github.com/))
+                  let
+                      prefix-len $ if (.starts-with? trimmed |https://github.com/) 19 18
+                      cleaned $ strip-query-hash $ .slice trimmed prefix-len None
+                      segs $ .filter (.split cleaned |/)
+                        fn (s)
+                          not $ .empty? s
+                    if
+                      < (.len segs) 2
+                      Result :err "|Expected a GitHub repository URL with owner and repo."
+                      let
+                          owner $ .unwrap-or (.get segs 0) |
+                          repo $ strip-suffix
+                            .unwrap-or (.get segs 1) |
+                            , |.git
+                          base $ str |https://raw.githubusercontent.com/ owner |/ repo |/
+                          kind $ .unwrap-or (.get segs 2) |
+                        cond
+                            = (.len segs) 2
+                            let
+                                rel-res $ match opt-path
+                                  (:some p) (normalize-subpath p)
+                                  (:none) (Result :ok |calcit.cirru)
+                              match rel-res
+                                (:err msg) (Result :err msg)
+                                (:ok rel-path)
+                                  Result :ok $ [] (str base |main/ rel-path) (str base |master/ rel-path)
+                          (and (= kind |tree) (>= (.len segs) 4))
+                            let
+                                tail $ .join-string (.slice segs 3 None) |/
+                                path $ if (.ends-with? tail |.cirru) tail $ str tail |/calcit.cirru
+                              Result :ok $ [] $ str base path
+                          (and (= kind |blob) (>= (.len segs) 5))
+                            let
+                                tail $ .join-string (.slice segs 3 None) |/
+                              Result :ok $ [] $ str base tail
+                          true $ Result :err "|Unsupported GitHub URL; use a repo, tree, blob, or raw URL."
+                (or (.starts-with? trimmed |https://) (.starts-with? trimmed |http://))
+                  Result :ok $ [] trimmed
+                true $ match opt-path
+                  (:some raw-path)
+                    match (normalize-subpath raw-path)
+                      (:err msg) (Result :err msg)
+                      (:ok rel-path) (normalize-repo-shorthand trimmed rel-path)
+                  (:none)
+                    let
+                        segs $ .split trimmed |/
+                      if
+                        or
+                          < (.len segs) 2
+                          .includes? trimmed "| "
+                        Result :err "|Expected owner/repo, owner/repo@ref, or an https:// URL."
+                        let
+                            owner $ .unwrap-or (.get segs 0) |
+                            repo-part $ .unwrap-or (.get segs 1) |
+                            tail-str $ .join-string (.slice segs 2 None) |/
+                          match (normalize-subpath tail-str)
+                            (:err msg) (Result :err msg)
+                            (:ok rel-path)
+                              normalize-repo-shorthand (str owner |/ repo-part) rel-path
+          :schema $ quote $ Fn String (Option String)
+            -> $ Result (List String) String
+          :tests $ [] $ %{} 'TestEntry (:name |explicit-path-and-slash-branch)
+            :code $ quote $ do
+              assert=
+                normalize-remote-urls-with-path |HerringtonDarkholme/leaderboards $ Some |fighters/calcit/calcit.cirru
+                Result :ok $ [] |https://raw.githubusercontent.com/HerringtonDarkholme/leaderboards/main/fighters/calcit/calcit.cirru |https://raw.githubusercontent.com/HerringtonDarkholme/leaderboards/master/fighters/calcit/calcit.cirru
+              assert=
+                normalize-remote-urls-with-path |HerringtonDarkholme/leaderboards $ Some |/fighters/calcit/
+                Result :ok $ [] |https://raw.githubusercontent.com/HerringtonDarkholme/leaderboards/main/fighters/calcit/calcit.cirru |https://raw.githubusercontent.com/HerringtonDarkholme/leaderboards/master/fighters/calcit/calcit.cirru
+              assert=
+                normalize-remote-urls-with-path |calcit-lang/leaderboards@feat/sub $ Some |./fighters/calcit/kit.cirru
+                Result :ok $ [] |https://raw.githubusercontent.com/calcit-lang/leaderboards/feat/sub/fighters/calcit/kit.cirru
+        'normalize-repo-shorthand $ %{} 'CodeEntry
+          :doc "|Builds raw.githubusercontent.com candidate URLs for owner/repo or owner/repo@ref and a normalized relative path."
+          :code $ quote $ defn normalize-repo-shorthand (repo-spec rel-path)
+            let
+                trimmed $ .trim repo-spec
+              if (.includes? trimmed "| ")
+                Result :err "|Expected owner/repo, owner/repo@ref, or an https:// URL."
+                match (.find-index trimmed |/)
+                  (:none)
+                    Result :err "|Expected owner/repo, owner/repo@ref, or an https:// URL."
+                  (:some slash-idx)
+                    let
+                        owner $ .slice trimmed 0 $ Some slash-idx
+                        rest-part $ .slice trimmed (inc slash-idx) None
+                      if
+                        or (.empty? owner) (.empty? rest-part)
+                        Result :err "|Expected owner/repo, owner/repo@ref, or an https:// URL."
+                        match (.find-index rest-part |@)
+                          (:some at-idx)
+                            let
+                                repo $ strip-suffix
+                                  .slice rest-part 0 $ Some at-idx
+                                  , |.git
+                                git-ref $ .slice rest-part (inc at-idx) None
+                              if
+                                or (.empty? repo) (.empty? git-ref) (.includes? repo |/)
+                                Result :err "|Expected owner/repo@ref with a non-empty ref."
+                                Result :ok $ [] $ str |https://raw.githubusercontent.com/ owner |/ repo |/ git-ref |/ rel-path
+                          (:none)
+                            let
+                                repo $ strip-suffix rest-part |.git
+                              if
+                                or (.empty? repo) (.includes? repo |/)
+                                Result :err "|Expected owner/repo with a non-empty repo name."
+                                Result :ok $ [] (str |https://raw.githubusercontent.com/ owner |/ repo |/main/ rel-path) (str |https://raw.githubusercontent.com/ owner |/ repo |/master/ rel-path)
+          :schema $ quote $ Fn String String
+            -> $ Result (List String) String
+        'normalize-subpath $ %{} 'CodeEntry
+          :doc "|Normalizes a repository-internal relative path, defaulting directories to calcit.cirru and rejecting parent traversal."
+          :code $ quote $ defn normalize-subpath (raw-path)
+            let
+                trimmed $ .trim raw-path
+              cond
+                  .empty? trimmed
+                  Result :ok |calcit.cirru
+                (.includes? trimmed "| ")
+                  Result :err "|Invalid relative path: whitespace is not allowed."
+                true $ let
+                    raw-segs $ .filter (.split trimmed |/)
+                      fn (s)
+                        not $ .empty? s
+                  if
+                    .any? raw-segs $ fn (s) (= s |..)
+                    Result :err "|Invalid relative path: .. is not allowed."
+                    let
+                        segs $ .filter raw-segs $ fn (s) (not= s |.)
+                        cleaned $ .join-string segs |/
+                      cond
+                          .empty? cleaned
+                          Result :ok |calcit.cirru
+                        (.ends-with? cleaned |.cirru) (Result :ok cleaned)
+                        true $ Result :ok $ str cleaned |/calcit.cirru
+          :schema $ quote $ Fn String
+            -> $ Result String String
         'ns-imports $ %{} 'CodeEntry
           :doc "|Reads `:require` rules of an `ns` form into referred names and namespace aliases."
           :code $ quote $ defn ns-imports (ns-tree)
@@ -3879,12 +4014,12 @@
                   fn (t) (:name t)
               assert= ([]) (parse-tests None)
         'parse-url-query $ %{} 'CodeEntry
-          :doc "|Parses ?repo=, ?url=, ?ns=, and ?def= parameters from a URL search string."
+          :doc "|Parses ?repo=, ?path=, ?url=, ?ns=, and ?def= parameters from a URL search string."
           :code $ quote $ defn parse-url-query (search)
             let
                 trimmed $ .trim search
                 body $ if (.starts-with? trimmed |?) (.slice trimmed 1 None) trimmed
-                init $ UrlQuery :repo None :url None :ns None :def None
+                init $ UrlQuery :repo None :path None :url None :ns None :def None
               if (.empty? body) init $ foldl (.split body |&) init $ fn (acc seg)
                 if (.empty? seg) acc $ let
                     eq-idx $ .find-index seg |=
@@ -3902,6 +4037,10 @@
                       and (= key |repo)
                         .none? $ :repo acc
                       assoc acc :repo $ Some val
+                    (and (= key |path) (.none? (:path acc)))
+                      let
+                          cleaned $ strip-slashes val
+                        if (.empty? cleaned) acc $ assoc acc :path $ Some cleaned
                     (and (= key |url) (.none? (:url acc)))
                       assoc acc :url $ Some val
                     (and (= key |ns) (.none? (:ns acc)))
@@ -3910,31 +4049,40 @@
                       assoc acc :def $ Some val
                     true acc
           :schema $ quote $ Fn String (-> UrlQuery)
-          :tests $ [] $ %{} 'TestEntry (:name |parses-repo-url-ns-and-def)
-            :code $ quote $ let
-                empty-q $ parse-url-query |
-                full $ parse-url-query |?repo=TopixIM/copyboard&ns=app.schema&def=parse-server-op
-                ns-only $ parse-url-query |?repo=TopixIM/copyboard&ns=app.schema
-                encoded $ parse-url-query |?url=https://example.com/calcit.cirru&ns=app.main&def=code-%3Etree
-                blanks $ parse-url-query |?repo=TopixIM%2Fcopyboard&ns=&def=%20%20&extra=1
-                both $ parse-url-query |?url=https://a.test/calcit.cirru&repo=org/app
-              assert= None $ :repo empty-q
-              assert= None $ :ns empty-q
-              assert= None $ :def empty-q
-              assert= None $ url-query-spec empty-q
-              assert= (Some |TopixIM/copyboard) (:repo full)
-              assert= (Some |app.schema) (:ns full)
-              assert= (Some |parse-server-op) (:def full)
-              assert= (Some |TopixIM/copyboard) (url-query-spec full)
-              assert= (Some |app.schema) (:ns ns-only)
-              assert= None $ :def ns-only
-              assert= (Some |https://example.com/calcit.cirru) (url-query-spec encoded)
-              assert= (Some |code->tree) (:def encoded)
-              assert= (Some |TopixIM/copyboard) (:repo blanks)
-              assert= None $ :ns blanks
-              assert= None $ :def blanks
-              assert= (Some |org/app) (url-query-spec both)
-              assert= |bad%ZZ $ decode-query-part |bad%ZZ
+          :tests $ []
+            %{} 'TestEntry (:name |parses-repo-url-ns-and-def)
+              :code $ quote $ let
+                  empty-q $ parse-url-query |
+                  full $ parse-url-query |?repo=TopixIM/copyboard&ns=app.schema&def=parse-server-op
+                  ns-only $ parse-url-query |?repo=TopixIM/copyboard&ns=app.schema
+                  encoded $ parse-url-query |?url=https://example.com/calcit.cirru&ns=app.main&def=code-%3Etree
+                  blanks $ parse-url-query |?repo=TopixIM%2Fcopyboard&ns=&def=%20%20&extra=1
+                  both $ parse-url-query |?url=https://a.test/calcit.cirru&repo=org/app
+                assert= None $ :repo empty-q
+                assert= None $ :ns empty-q
+                assert= None $ :def empty-q
+                assert= None $ url-query-spec empty-q
+                assert= (Some |TopixIM/copyboard) (:repo full)
+                assert= (Some |app.schema) (:ns full)
+                assert= (Some |parse-server-op) (:def full)
+                assert= (Some |TopixIM/copyboard) (url-query-spec full)
+                assert= (Some |app.schema) (:ns ns-only)
+                assert= None $ :def ns-only
+                assert= (Some |https://example.com/calcit.cirru) (url-query-spec encoded)
+                assert= (Some |code->tree) (:def encoded)
+                assert= (Some |TopixIM/copyboard) (:repo blanks)
+                assert= None $ :ns blanks
+                assert= None $ :def blanks
+                assert= (Some |org/app) (url-query-spec both)
+                assert= |bad%ZZ $ decode-query-part |bad%ZZ
+            %{} 'TestEntry (:name |parses-path-param)
+              :code $ quote $ let
+                  q $ parse-url-query |?repo=HerringtonDarkholme/leaderboards&path=/fighters/calcit/calcit.cirru/&ns=arena.main&def=main!
+                assert= (Some |HerringtonDarkholme/leaderboards) (:repo q)
+                assert= (Some |fighters/calcit/calcit.cirru) (:path q)
+                assert=
+                  Some |HerringtonDarkholme/leaderboards/fighters/calcit/calcit.cirru
+                  url-query-spec q
         'quote-text $ %{} 'CodeEntry
           :doc "|One-line text of a quoted Cirru expression such as a schema."
           :code $ quote $ defn quote-text (code)
@@ -4319,6 +4467,16 @@
                   .slice no-hash 0 $ Some idx
                 (:none) no-hash
           :schema $ quote $ Fn String (-> String)
+        'strip-slashes $ %{} 'CodeEntry
+          :doc "|Strips leading and trailing slashes from a relative path segment string."
+          :code $ quote $ defn strip-slashes (raw)
+            let
+                trimmed $ .trim raw
+                segs $ .filter (.split trimmed |/)
+                  fn (s)
+                    not $ .empty? s
+              .join-string segs |/
+          :schema $ quote $ Fn String (-> String)
         'strip-suffix $ %{} 'CodeEntry
           :code $ quote $ defn strip-suffix (s suffix)
             if (.ends-with? s suffix)
@@ -4382,7 +4540,8 @@
           :doc "|Returns the remote repo/url spec from a parsed UrlQuery, preferring :repo over :url."
           :code $ quote $ defn url-query-spec (query)
             match (:repo query)
-              (:some repo) (Some repo)
+              (:some repo)
+                Some $ combine-repo-and-path repo $ :path query
               (:none) (:url query)
           :schema $ quote $ Fn UrlQuery
             -> $ Option String
@@ -4613,9 +4772,10 @@
             :target $ Option String
           :schema $ quote StructDef
         'UrlQuery $ %{} 'CodeEntry
-          :doc "|Parsed URL query parameters for remote repo deep-linking (?repo=, ?url=, ?ns=, ?def=)."
+          :doc "|Parsed URL query parameters for remote repo deep-linking (?repo=, ?path=, ?url=, ?ns=, ?def=)."
           :code $ quote $ defstruct UrlQuery
             :repo $ Option String
+            :path $ Option String
             :url $ Option String
             :ns $ Option String
             :def $ Option String
